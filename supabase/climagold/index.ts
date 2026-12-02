@@ -1,3 +1,4 @@
+import {recordEntryChange,previewEntryUndo,undoEntryChange} from "./undo-history.js";
 function validateBundle(e:any,hall:string){
  if(hall!=="M1"||!Array.isArray(e.bundle_units))return;
  const fail=(m:string)=>{throw Object.assign(new Error(m),{status:400})};
@@ -65,9 +66,9 @@ async function listUsers(hall:string){
   const {data,error}=await db.from("climagold_app_users").select("id,username,role,active,is_main").eq("hall",hall).order("id"); if(error)throw error; return data||[];
 }
 async function loadState(hall:string){ const {data,error}=await db.from("climagold_hall_state").select("data,version").eq("hall",hall).single(); if(error)throw error; return data; }
-async function mutateState(hall:string,by:string,fn:(s:any)=>void){
+async function mutateState(hall:string,by:string,fn:(s:any)=>void,historyMode="track"){
   for(let n=0;n<4;n++){
-    const row=await loadState(hall); const state=structuredClone(row.data||{}); fn(state); delete state.users;
+    const row=await loadState(hall); const state=structuredClone(row.data||{}); fn(state); recordEntryChange(row.data||{},state,by,historyMode); delete state.users;
     const {data:ok,error}=await db.from("climagold_hall_state").update({data:state,version:Number(row.version)+1,updated_at:new Date().toISOString(),updated_by:by}).eq("hall",hall).eq("version",row.version).select("version");
     if(error)throw error; if(ok&&ok.length)return state;
   }
@@ -123,7 +124,7 @@ function cgBackfillEmployeeDays(state:any,entry:any,row:any,name:string,endDate:
     if(cgAutoFreeDate(date))system='Wolne / brak pracy';
     else if(exception==='Wolne / brak pracy'||(typeof exception==='string'&&(systems.includes(exception)||/^(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d$/.test(exception))))system=exception;
     else if(planned[date]&&extras.includes(name))system='Wolne / brak pracy';
-    else if(daily[date]&&systems.includes(daily[date]))system=daily[date];
+    else if(daily[date]&&(daily[date]==='Wolne / brak pracy'||systems.includes(daily[date])))system=daily[date];
     else{
       const dow=new Date(date+'T12:00:00Z').getUTCDay();
       system=dow===6?'Wolne / brak pracy':(systems[0]||'');
@@ -175,13 +176,34 @@ async function handleApi(req:Request,hall:string,path:string){
   const u=await getAuth(req,hall);
   if(path==="/api/me"&&method==="GET")return json({user:u?{id:u.id,username:u.username,role:u.role,is_main:u.is_main}:null});
   if(!u)return json({error:"Sesja wygasła. Zaloguj się ponownie."},401);
+  if(path==="/api/sync"&&method==="POST"){
+    const input:any=await body(req);
+    const known=input?.known;
+    if(!known||typeof known!=="object"||Array.isArray(known)||Object.keys(known).length>50000||JSON.stringify(known).length>4000000)
+      return json({error:"Nieprawidłowa lista synchronizacji."},400);
+    const {data,error}=await db.rpc("climagold_sync_payload",{p_hall:hall,p_role:u.role,p_known:known});
+    if(error)throw error;
+    if(!data)return json({error:"Nie znaleziono danych działu."},404);
+    return json(data);
+  }
   if(path==="/api/version"&&method==="GET"){
     const {data,error}=await db.from("climagold_hall_state").select("version").eq("hall",hall).single();
     if(error)throw error;
     return json({version:data.version});
   }
   if(path==="/api/data"&&method==="GET"){
-    const row=await loadState(hall), state=structuredClone(row.data||{}); delete state.users; if(u.role!=="admin"&&u.role!=="supervisor")delete state.deleted_entries; state.users=u.role==="admin"?await listUsers(hall):[]; state._online={version:row.version,updated_at:(await db.from("climagold_hall_state").select("updated_at,updated_by").eq("hall",hall).single()).data?.updated_at}; return json(state);
+    const row=await loadState(hall), state=structuredClone(row.data||{}); delete state._entry_undo; delete state.users; if(u.role!=="admin"&&u.role!=="supervisor")delete state.deleted_entries; state.users=u.role==="admin"?await listUsers(hall):[]; state._online={version:row.version,updated_at:(await db.from("climagold_hall_state").select("updated_at,updated_by").eq("hall",hall).single()).data?.updated_at}; return json(state);
+  }
+  if(path==="/api/entry/change-preview"&&method==="GET"){
+    requireRole(u,["admin","supervisor"]);
+    const row=await loadState(hall);return json(previewEntryUndo(row.data||{}));
+  }
+  if(path==="/api/entry/change-undo"&&method==="POST"){
+    requireRole(u,["admin","supervisor"]);const x:any=await body(req),token=String(x.token||"");
+    if(!token)return json({error:"Nie wskazano zmiany do cofnięcia."},400);
+    let result:any;
+    await mutateState(hall,u.username,(s:any)=>{result=undoEntryChange(s,token,u.username)},"undo");
+    return json(result);
   }
   if(path==="/api/entry"&&method==="POST"){
     requireRole(u,["admin","supervisor"]); const x:any=await body(req),resolutions=Array.isArray(x.assignment_resolutions)?x.assignment_resolutions:[],requestId=String(x.assignment_request_id||'').slice(0,100);
@@ -199,10 +221,12 @@ async function handleApi(req:Request,hall:string,path:string){
       if(!candidate.id)candidate.id=[...(s.entries||[]),...(s.deleted_entries||[]).map((z:any)=>z.entry||{})].reduce((m:number,e:any)=>Math.max(m,Number(e.id)||0),0)+1;
       if(!clean.id&&requestId)candidate.assignment_request_id=requestId;
       cgResolveAssignments(s,candidate,resolutions);
+      cgCloseEntryWhenEveryoneFinished(candidate);
+      validateBundle(candidate,hall);
       const index=s.entries.findIndex((e:any)=>Number(e.id)===Number(candidate.id));
       if(index>=0)s.entries[index]=candidate;else s.entries.unshift(candidate);
       savedId=Number(candidate.id)
-    });
+    },"record");
     return json({ok:true,id:savedId});
   }
   if(path.startsWith("/api/entry/")&&method==="DELETE"){
@@ -244,10 +268,15 @@ async function handleApi(req:Request,hall:string,path:string){
     await mutateState(hall,u.username,(s:any)=>{
       s.settings=(s.settings&&typeof s.settings==="object")?s.settings:{};
       const systems=Array.isArray(s.settings.systems)?s.settings.systems:[];
-      if(system&&!systems.includes(system))throw Object.assign(new Error("Nieprawidłowy system pracy."),{status:400});
+      if(system&&system!=="Wolne / brak pracy"&&!systems.includes(system))throw Object.assign(new Error("Nieprawidłowy system pracy."),{status:400});
       const map=(s.settings.daily_systems&&typeof s.settings.daily_systems==="object"&&!Array.isArray(s.settings.daily_systems))?{...s.settings.daily_systems}:{};
       if(system)map[date]=system;else delete map[date];
       s.settings.daily_systems=map;
+      if(system==='Wolne / brak pracy'){
+        const names=[...(s.settings.employees||[]),...(s.settings.additional_employees||[])];
+        s.settings.employee_daily_systems={...(s.settings.employee_daily_systems||{}),[date]:Object.fromEntries(names.map((n:any)=>[n,system]))};
+        s.settings.work_plan_dates={...(s.settings.work_plan_dates||{}),[date]:true};
+      }
     });
     return json({ok:true});
   }
@@ -278,7 +307,7 @@ async function handleApi(req:Request,hall:string,path:string){
       s.settings.employee_daily_systems=daily;
       if(path==="/api/work-plan"){
         const system=String(x.system||"");
-        if(!systems.has(system))throw Object.assign(new Error("Wybierz system pracy dla działu."),{status:400});
+        if(system!=="Wolne / brak pracy"&&!systems.has(system))throw Object.assign(new Error("Wybierz system pracy dla działu."),{status:400});
         s.settings.daily_systems={...(s.settings.daily_systems||{}),[date]:system};
         s.settings.work_plan_dates={...(s.settings.work_plan_dates||{}),[date]:true};
       }
@@ -306,7 +335,7 @@ async function handleApi(req:Request,hall:string,path:string){
     requireRole(u,["admin"]); const x:any=await body(req); const settings={employees:Array.isArray(x.employees)?x.employees:[],types:Array.isArray(x.types)?x.types:[],systems:Array.isArray(x.systems)?x.systems:[],holidays:Array.isArray(x.holidays)?x.holidays:[],break_groups:Array.isArray(x.break_groups)?x.break_groups:[],system_breaks:(x.system_breaks&&typeof x.system_breaks==="object"&&!Array.isArray(x.system_breaks))?x.system_breaks:{},employee_break_groups:(x.employee_break_groups&&typeof x.employee_break_groups==="object"&&!Array.isArray(x.employee_break_groups))?x.employee_break_groups:{},daily_systems:(x.daily_systems&&typeof x.daily_systems==="object"&&!Array.isArray(x.daily_systems))?x.daily_systems:{},seeded:x.seeded??1,seed_version:x.seed_version||"online"}; await mutateState(hall,u.username,(s:any)=>{ settings.additional_employees=(s.settings&&Array.isArray(s.settings.additional_employees))?s.settings.additional_employees:[];settings.employee_daily_systems=(s.settings&&s.settings.employee_daily_systems&&typeof s.settings.employee_daily_systems==="object"&&!Array.isArray(s.settings.employee_daily_systems))?s.settings.employee_daily_systems:{};settings.work_plan_dates=(s.settings&&s.settings.work_plan_dates)||{};s.settings=settings}); return json({ok:true});
   }
   if(path==="/api/restore"&&method==="POST"){
-    requireRole(u,["admin"]); const x:any=await body(req), d=x.data||{}; if(!d.settings||!Array.isArray(d.entries)||!Array.isArray(d.ratings))return json({error:"Nieprawidłowa kopia danych."},400); await mutateState(hall,u.username,(s:any)=>{s.settings=d.settings;s.entries=d.entries;s.ratings=d.ratings}); return json({ok:true});
+    requireRole(u,["admin"]); const x:any=await body(req), d=x.data||{}; if(!d.settings||!Array.isArray(d.entries)||!Array.isArray(d.ratings))return json({error:"Nieprawidłowa kopia danych."},400); await mutateState(hall,u.username,(s:any)=>{s.settings=d.settings;s.entries=d.entries;s.ratings=d.ratings},"reset"); return json({ok:true});
   }
   if(path==="/api/user"&&method==="POST"){
     requireRole(u,["admin"]); const x:any=await body(req), username=String(x.username||"").trim(), password=String(x.password||""), role=String(x.role||""); if(!username||!password||!["admin","supervisor","viewer"].includes(role))return json({error:"Podaj login, hasło i poprawną rolę."},400);
@@ -354,5 +383,7 @@ Deno.serve(async(req:Request)=>{
     return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
   }catch(e:any){ console.error(e); return json({error:e?.message||"Błąd serwera.",code:e?.code||undefined,conflicts:e?.conflicts||undefined},Number(e?.status)||500); }
 });
+
+
 
 
