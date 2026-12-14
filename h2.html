@@ -3082,13 +3082,14 @@ function openEmployeeReport(){
     <label>Pracownik<select name="worker" required><option value="">Wybierz pracownika</option></select></label>
     <label>Okres<select name="period"><option value="">Cały okres</option></select></label>
     <label>Typ urządzenia<select name="device"><option value="">Wszystkie rodzaje</option></select></label>
-    <button class="btn" type="submit" disabled>Drukuj / Zapisz PDF</button>
-    <button class="btn secondary" type="button">Zamknij</button></form>
+    <button class="btn" type="submit" disabled>Pobierz PDF</button>
+    <button class="btn secondary" type="button" name="paper" disabled>Drukuj</button>
+    <button class="btn secondary" type="button" name="dismiss">Zamknij</button></form>
     <p style="font-size:13px;color:#40596b;margin:12px 0">Miesiąc według daty zakończenia centrali. Raport obejmuje cały czas pracownika przy danym wpisie, także z poprzednich miesięcy.</p>
     <div role="status"></div><iframe title="Podgląd raportu pracownika" style="border:0;width:100%;height:62vh;background:white" hidden></iframe>`;
   document.body.append(dialog);
   const form=dialog.querySelector('form'),{worker,period,device}=form.elements;
-  const frame=dialog.querySelector('iframe'),status=dialog.querySelector('[role=status]'),print=form.querySelector('[type=submit]');
+  const frame=dialog.querySelector('iframe'),status=dialog.querySelector('[role=status]'),download=form.querySelector('[type=submit]'),print=form.elements.paper;
   const closed=D.entries.filter(e=>e.end_date);
   const unique=a=>[...new Set(a.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
   const month=$('month').value;
@@ -3100,24 +3101,45 @@ function openEmployeeReport(){
   for(const field of [worker,period,device])field.style.cssText='display:block;color:#192d3e;background:white;border:1px solid #aebac5;border-radius:6px;padding:8px;max-width:min(235px,75vw);margin-top:5px';
   function preview(){
     const name=worker.value,m=period.value,t=device.value;
-    print.disabled=true;frame.hidden=true;
+    download.disabled=print.disabled=true;frame.hidden=true;
     const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&(e.employees||[]).includes(name))
       .sort((a,b)=>a.end_date.localeCompare(b.end_date)||String(a.number).localeCompare(String(b.number),'pl'));
     status.textContent=!name?'Wybierz pracownika, aby zobaczyć raport.':!entries.length?'Brak zakończonych wpisów dla tego wyboru.':'';
     if(!entries.length)return;
     const html=employeeReportHTML(entries,name,period.selectedOptions[0].text,device.selectedOptions[0].text);
-    frame.onload=()=>{if(!frame.hidden)print.disabled=false};
+    frame.onload=()=>{if(!frame.hidden)download.disabled=print.disabled=false};
     frame.srcdoc=html;frame.hidden=false;
   }
   form.onchange=preview;
-  form.onsubmit=event=>{
+  form.onsubmit=async event=>{
     event.preventDefault();
+    if(download.disabled)return;
+    download.disabled=true;download.textContent='Tworzę PDF…';
+    const doc=frame.contentDocument;
+    const filename=['Raport',HALL,worker.value,period.value||'cały okres',device.value].filter(Boolean).join('_').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.pdf';
+    try{
+      if(!window.cgSavePDF)await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='./cg-pdf.js?v=20261214';
+        script.onload=resolve;script.onerror=reject;document.head.append(script);
+      });
+      if(dialog.open && doc===frame.contentDocument && !frame.hidden){
+        window.cgSavePDF(doc,filename);
+        status.textContent='Rozpoczęto pobieranie: '+filename;
+      }
+    }catch(error){
+      console.error(error);status.textContent='Nie udało się utworzyć PDF. Odśwież stronę i spróbuj ponownie.';
+    }finally{
+      download.textContent='Pobierz PDF';download.disabled=print.disabled;
+    }
+  };
+  print.onclick=()=>{
     if(print.disabled)return;
     const old=document.title;
     document.title='Raport '+worker.value+' '+(period.value||'cały okres');
     try{frame.contentWindow.focus();frame.contentWindow.print()}finally{document.title=old}
   };
-  form.querySelector('[type=button]').onclick=()=>dialog.close();
+  form.elements.dismiss.onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();preview();
 }
