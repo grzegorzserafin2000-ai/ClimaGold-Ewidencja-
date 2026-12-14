@@ -1255,6 +1255,7 @@ th{background:#f6f8f9}
 @media(max-width:500px){.daily-exception-row select{flex:1 1 100%}.daily-exception-row .btn{margin-left:auto}}
  .plan-toolbar label{display:grid;gap:6px}.plan-toolbar input,.plan-toolbar select,#workPlanRows select{padding:10px;border:1px solid var(--line);border-radius:9px;background:white;max-width:100%}.plan-custom{display:flex;gap:10px;margin-top:8px}.plan-custom[hidden]{display:none}.plan-custom label{display:grid;gap:5px}.plan-custom input{width:110px;padding:8px}#workPlanRows td{padding:12px}#workPlanRows select{width:100%}@media(max-width:600px){.plan-toolbar{align-items:stretch}.plan-toolbar label,.plan-toolbar button{width:100%}#workPlanRows td{padding:8px}#workPlanRows td:first-child{max-width:140px;white-space:normal}.plan-custom{flex-wrap:wrap}}
 .assignment-warning{position:fixed;inset:0;background:#101820aa;z-index:10000;display:grid;place-items:center;padding:16px}.assignment-warning-box{background:#fff;color:#17212b;border-radius:14px;padding:22px;width:min(100%,480px);box-shadow:0 18px 60px #0005}.assignment-warning-box h2{font-size:20px;margin:0 0 12px}.assignment-warning-box p{line-height:1.45}.assignment-warning-box .btn{display:block;width:100%;margin-top:9px}.assignment-result-card{border:1px solid #dfe4e8;border-radius:10px;padding:11px;margin:10px 0;background:#f8fafb}.assignment-result-card p{margin:7px 0 2px}.assignment-result-card small{display:block;color:#566575;line-height:1.4;margin-top:5px}
+.assignment-warning-box{max-height:90vh;overflow:auto}.assignment-warning-box .btn{white-space:normal;height:auto;min-height:40px;padding:10px}
 </style><style>
 #entries .entry-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
 #entries .entry-actions,#entries .entry-filters{display:contents}
@@ -2855,9 +2856,21 @@ function chooseAssignmentAction(conflict){
   var backdrop=document.createElement('div');backdrop.className='assignment-warning';backdrop.setAttribute('role','dialog');backdrop.setAttribute('aria-modal','true');backdrop.setAttribute('aria-label','Pracownik przy innej centrali');
   var box=document.createElement('div');box.className='assignment-warning-box';var title=document.createElement('h2');title.textContent='Pracownik pracuje już przy innej centrali';box.appendChild(title);
   var info=document.createElement('p');info.textContent=conflict.employee+' — centrala nr '+conflict.number+'.';box.appendChild(info);var detail=document.createElement('p');detail.textContent='Wybierz, co zrobić z poprzednią pracą od '+conflict.at.replace('T',' ')+'. Jeśli kończy ostatnia osoba, centrala zamknie się automatycznie.';box.appendChild(detail);
+  var choices;
+  if(conflict.returnWork){
+    function when(v){return v.slice(8,10)+'.'+v.slice(5,7)+'.'+v.slice(0,4)+' godz. '+v.slice(11)}
+    title.textContent='Co z poprzednią pracą?';
+    backdrop.setAttribute('aria-label',title.textContent);
+    info.textContent=conflict.employee+' kończy pracę przy centrali '+(conflict.current||'bez numeru')+'.';
+    detail.textContent='Poprzednia centrala: '+conflict.number+'. Praca wstrzymana od '+when(conflict.from)+'.';
+    choices=[];
+    if(!conflict.busy)choices.push(['Wznów pracę od '+when(conflict.at),'resume']);
+    else detail.textContent+=' Wznowienie jest niedostępne, bo pracownik ma inną pracę w tym czasie.';
+    choices.push(['Zakończ od wstrzymania · '+when(conflict.from),'finish'],['Zostaw wstrzymaną','leave'],['Anuluj zapis',null]);
+  }
   var buttons=[];function done(action){document.removeEventListener('keydown',onKey);backdrop.remove();resolve(action)}
   function onKey(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();done(null)}if(e.key==='Tab'){var i=buttons.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();buttons[buttons.length-1].focus()}else if(!e.shiftKey&&i===buttons.length-1){e.preventDefault();buttons[0].focus()}}}
-  [['Wstrzymaj poprzednią pracę','pause'],['Zakończ udział pracownika','finish'],['Anuluj',null]].forEach(function(choice){var btn=document.createElement('button');btn.type='button';btn.className='btn'+(choice[1]?'':' secondary');btn.textContent=choice[0];btn.onclick=function(){done(choice[1])};box.appendChild(btn);buttons.push(btn)});
+  (choices||[['Wstrzymaj poprzednią pracę','pause'],['Zakończ udział pracownika','finish'],['Anuluj',null]]).forEach(function(choice){var btn=document.createElement('button');btn.type='button';btn.className='btn'+(choice[1]&&choice[1]!=='leave'?'':' secondary');btn.textContent=choice[0];btn.onclick=function(){done(choice[1])};box.appendChild(btn);buttons.push(btn)});
   backdrop.appendChild(box);document.body.appendChild(backdrop);document.addEventListener('keydown',onKey);buttons[0].focus()
  })
 }
@@ -2867,12 +2880,22 @@ async function saveEntryWithAssignments(entry){
  var saveButton=document.querySelector('.entrysavebtn'),wasDisabled=saveButton?saveButton.disabled:false;
  if(saveButton)saveButton.disabled=true;
  try{
-  var resolutions=[],finishedConflicts=[],requestId=entry.id?'':(window.crypto&&crypto.randomUUID?crypto.randomUUID():'cg-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+  var returns=[],resolutions=[],finishedConflicts=[],requestId=entry.id?'':(window.crypto&&crypto.randomUUID?crypto.randomUUID():'cg-'+Date.now()+'-'+Math.random().toString(36).slice(2));
   for(var attempt=0;attempt<10;attempt++){
    try{
-    var response=await api('/api/entry',{method:'POST',body:JSON.stringify(Object.assign({},entry,{assignment_request_id:requestId,assignment_resolutions:resolutions}))});
+    var response=await api('/api/entry',{method:'POST',body:JSON.stringify(Object.assign({},entry,{assignment_request_id:requestId,assignment_resolutions:resolutions,ask_return:true,return_choices:returns}))});
     return{response:response,finishedConflicts:finishedConflicts}
-   }catch(e){if(e.code!=='EMPLOYEE_BUSY'||!Array.isArray(e.conflicts))throw e;
+   }catch(e){
+    if(e.code==='RETURN_WORK'&&Array.isArray(e.conflicts)){
+      for(var j=0;j<e.conflicts.length;j++){
+        var pending=e.conflicts[j],decision=await chooseAssignmentAction(Object.assign({returnWork:true},pending));
+        if(!decision)return null;
+        returns=returns.filter(function(v){return v.key!==pending.key});
+        returns.push({key:pending.key,signature:pending.signature,action:decision});
+      }
+      continue
+    }
+    if(e.code!=='EMPLOYEE_BUSY'||!Array.isArray(e.conflicts))throw e;
     for(var i=0;i<e.conflicts.length;i++){
      var c=e.conflicts[i],action=await chooseAssignmentAction(c);if(!action)return null;
      resolutions=resolutions.filter(function(r){return r.key!==c.key});

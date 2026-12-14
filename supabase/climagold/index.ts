@@ -152,10 +152,69 @@ function cgResolveAssignments(state:any,incoming:any,resolutions:any[]){
       entry.employee_systems=entry.employee_systems||[];entry.employee_systems.push(newRow);row=newRow
     }
     if(decision.action==='finish'){cgBackfillEmployeeDays(state,entry,row,c.employee,parts[0]);row.work_to_date=parts[0];row.work_to_time=parts[1]}
-    else{row.pauses=Array.isArray(row.pauses)?row.pauses:[];row.pauses.push({from_date:parts[0],from_time:parts[1],to_date:'',to_time:''})}
+    else{row.pauses=Array.isArray(row.pauses)?row.pauses:[];row.pauses.push({from_date:parts[0],from_time:parts[1],to_date:'',to_time:'',transfer_to:incoming.id})}
     if(decision.action==='finish'&&!touched.includes(entry))touched.push(entry)
   });
   touched.forEach(cgCloseEntryWhenEveryoneFinished)
+}
+
+function cgReturnChoices(state:any, incoming:any, choices:any[], ask:boolean,hall=""){
+  const entries=state.entries, before=entries.find((e:any)=>+e.id===+incoming.id);
+  const start=(p:any)=>cgAssignmentStamp(p.from_date,p.from_time);
+  const open=(p:any)=>start(p)&&!p.to_date&&!p.to_time;
+  const pending:any[]=[], edits:any[]=[];
+  for(const name of incoming.employees){
+    const row=cgAssignmentRow(incoming,name), prior=before&&cgAssignmentRow(before,name);
+    // Only the server can attach a prior transfer to an unchanged open pause.
+    for(const p of row.pauses||[]){
+      delete p.transfer_to;
+      const orig=(prior?.pauses||[]).find((q:any)=>open(q)&&start(q)===start(p));
+      if(open(p)&&orig?.transfer_to)p.transfer_to=orig.transfer_to;
+    }
+    const at=cgAssignmentEnd(incoming,row);
+    if(!ask||!at||!before||!before.employees.includes(name)||cgAssignmentEnd(before,prior))continue;
+    const joins=[cgAssignmentStart(before,prior),...(prior.pauses||[]).map((p:any)=>cgAssignmentStamp(p.to_date,p.to_time))];
+    const matches:any[]=[];
+    for(const e of entries){
+      if(+e.id===+incoming.id||!(e.employees||[]).includes(name))continue;
+      const r=cgAssignmentRow(e,name);
+      if(cgAssignmentEnd(e,r))continue;
+      const pauses=(r.pauses||[]).filter(open);
+      if(pauses.length!==1)continue;
+      const p=pauses[0], from=start(p);
+      if(from>at||from<cgAssignmentStart(e,r))continue;
+      if(p.transfer_to?+p.transfer_to===+incoming.id:joins.includes(from))matches.push({e,r,p,from});
+    }
+    const linked=matches.filter(m=>m.p.transfer_to);
+    const pool=linked.length?linked:matches;
+    if(pool.length!==1)continue;
+    const {e,r,p,from}=pool[0];
+    const busy=entries.some((other:any)=>+other.id!==+incoming.id&&+other.id!==+e.id&&
+      (other.employees||[]).includes(name)&&(!cgAssignmentEnd(other,cgAssignmentRow(other,name))||cgAssignmentEnd(other,cgAssignmentRow(other,name))>at)&&
+      (cgAssignmentActive(other,name,at)||cgAssignmentStart(other,cgAssignmentRow(other,name))>at||
+       (cgAssignmentRow(other,name).pauses||[]).some((q:any)=>cgAssignmentStamp(q.to_date,q.to_time)>at)));
+    const key=JSON.stringify(['return',e.id,name,from,at]),signature=JSON.stringify([e.number,r,busy,before.number]);
+    const decision=choices.find((v:any)=>v.key===key&&v.signature===signature);
+    if(!decision||!(busy?['finish','leave']:['resume','finish','leave']).includes(decision.action)){
+      pending.push({key,signature,entry_id:e.id,employee:name,number:e.number||'bez numeru',current:incoming.number,at,from,busy});
+    }else edits.push({e,r,p,from,at,name,action:decision.action});
+  }
+  if(pending.length)throw Object.assign(new Error('Wybierz, co zrobić z poprzednią pracą.'),{status:409,code:'RETURN_WORK',conflicts:pending});
+  if(choices.some((c:any)=>!edits.some(m=>JSON.stringify(['return',m.e.id,m.name,m.from,m.at])===c.key)))
+    throw Object.assign(new Error('Wpis zmienił się na innym stanowisku. Odśwież dane i sprawdź pracownika.'),{status:409});
+  for(const {e,r,p,from,at,name,action} of edits){
+    if(action==='leave')continue;
+    if(action==='resume'){
+      if(at===from)r.pauses=r.pauses.filter((q:any)=>q!==p);
+      else {p.to_date=at.slice(0,10);p.to_time=at.slice(11);delete p.transfer_to}
+    }else{
+      cgBackfillEmployeeDays(state,e,r,name,from.slice(0,10));
+      r.work_to_date=from.slice(0,10);r.work_to_time=from.slice(11);
+      r.pauses=r.pauses.filter((q:any)=>q!==p);
+      cgCloseEntryWhenEveryoneFinished(e);
+      if(hall==="M1"&&e.end_date)validateBundle(e,hall);
+    }
+  }
 }
 
 async function handleApi(req:Request,hall:string,path:string){
@@ -221,6 +280,7 @@ async function handleApi(req:Request,hall:string,path:string){
       if(!candidate.id)candidate.id=[...(s.entries||[]),...(s.deleted_entries||[]).map((z:any)=>z.entry||{})].reduce((m:number,e:any)=>Math.max(m,Number(e.id)||0),0)+1;
       if(!clean.id&&requestId)candidate.assignment_request_id=requestId;
       cgResolveAssignments(s,candidate,resolutions);
+      cgReturnChoices(s,candidate,Array.isArray(x.return_choices)?x.return_choices:[],x.ask_return===true,hall);
       cgCloseEntryWhenEveryoneFinished(candidate);
       validateBundle(candidate,hall);
       const index=s.entries.findIndex((e:any)=>Number(e.id)===Number(candidate.id));
