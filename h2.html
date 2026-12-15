@@ -1425,11 +1425,11 @@ body{background:#f3f5f7}
 <section id="stats" class="view">
   <div class="toolbar">
     <input id="month" type="month" onchange="renderStats()" style="padding:9px">
-    <select id="statType" onchange="renderStats()" style="padding:9px"></select>
+    <select id="statType" onchange="renderStats()" style="padding:9px;width:clamp(170px,calc(100vw - 1100px),328px);text-overflow:ellipsis"></select>
     <select id="statEmployee" onchange="renderStats()" style="padding:9px"><option value="">Wszyscy pracownicy</option></select>
     <button class="btn secondary" onclick="exportStatsCSV()">Eksport CSV</button>
     <button class="btn secondary" onclick="exportStatsXLS()">Eksport XLS</button>
-    <button class="btn" type="button" onclick="openEmployeeReport()">Raport pracownika</button>
+    <button class="btn" type="button" onclick="openEmployeeReport()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:middle;margin-right:6px"><path d="M5 2h10l4 4v16H5zM14 2v5h5M9 17v-3m3 3v-7m3 7v-5"/></svg>Raport pracowników</button>
   </div>
 
   <div class="statstabbar">
@@ -3077,7 +3077,7 @@ function weightedTimeText(x){return x&&x.weightSum>0?fmt(x.avgWeighted):'—'}
 function openEmployeeReport(){
   const dialog=document.createElement('dialog');
   dialog.style.cssText='width:min(930px,94vw);max-height:92vh;padding:16px;border:1px solid #8797a6;border-radius:14px;background:#f3f6f9;color:#192d3e;';
-  dialog.setAttribute('aria-label','Raport pracownika');
+  dialog.setAttribute('aria-label','Raport pracowników');
   dialog.className='cg-report-box';
   const icon=path=>'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
   const calendar=icon('M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1');
