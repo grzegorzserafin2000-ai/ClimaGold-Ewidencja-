@@ -3123,10 +3123,12 @@ function openEmployeeReport(){
   document.body.append(dialog);
   const form=dialog.querySelector('form'),{worker,year,device}=form.elements;
   const frame=dialog.querySelector('iframe'),status=dialog.querySelector('[role=status]'),download=form.querySelector('[type=submit]'),print=form.elements.paper;
-  const closed=D.entries.filter(e=>e.end_date);
+  const additional=new Set(extraWorkers());
+  const regularNames=e=>(e.employees||[]).filter(n=>n&&!additional.has(n)&&!workerIsExtraInEntry(e,n));
+  const closed=D.entries.filter(e=>e.end_date&&regularNames(e).length);
   const unique=a=>[...new Set(a.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
   const month=$('month').value;
-  for(const name of unique([...(D.settings.employees||[]),...closed.flatMap(e=>e.employees||[])]))worker.add(new Option(name,name));
+  for(const name of unique([...(D.settings.employees||[]),...closed.flatMap(regularNames)]))if(!additional.has(name))worker.add(new Option(name,name));
   const years=unique([month.slice(0,4),String(new Date().getFullYear()),...closed.map(e=>e.end_date.slice(0,4))]).reverse();
   for(const y of years)year.add(new Option(y,y));
   year.value=month.slice(0,4);
@@ -3188,7 +3190,7 @@ function openEmployeeReport(){
     const names=[worker.value,...peers];
     const name=worker.value,m=period.value,t=device.value;
     download.disabled=print.disabled=true;frame.hidden=true;
-    const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&names.some(n=>(e.employees||[]).includes(n)))
+    const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&regularNames(e).some(n=>names.includes(n)))
       .sort((a,b)=>a.end_date.localeCompare(b.end_date)||String(a.number).localeCompare(String(b.number),'pl'));
     status.textContent=!name?'Wybierz pracownika, aby zobaczyć raport.':!entries.length?'Brak zakończonych wpisów dla tego wyboru.':'';
     if(!entries.length)return;
@@ -3230,7 +3232,7 @@ function openEmployeeReport(){
   dialog.showModal();preview();
 }
 function employeeReportHTML(entries,name,period,device,names=[name]){
-  function rowsOf(name){return entries.filter(e=>e.employees.includes(name)).map(e=>{
+  function rowsOf(name){return entries.filter(e=>e.employees.includes(name)&&!workerIsExtraInEntry(e,name)).map(e=>{
     const i=e.employees.indexOf(name),p=employeeParticipation(e,name,i);
     const partial=(p.from_date&&p.from_time)||(p.to_date&&p.to_time);
     return {e,kind:partial?2:e.employees.filter(Boolean).length>1?1:0,mins:effectiveMins(e,name,i)};
