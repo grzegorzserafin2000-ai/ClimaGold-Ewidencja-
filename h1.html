@@ -3084,7 +3084,12 @@ function openEmployeeReport(){
     <label>Typ urządzenia<select name="device"><option value="">Wszystkie rodzaje</option></select></label>
     <button class="btn" type="submit" disabled>Pobierz PDF</button>
     <button class="btn secondary" type="button" name="paper" disabled>Drukuj</button>
-    <button class="btn secondary" type="button" name="dismiss">Zamknij</button></form>
+    <button class="btn secondary" type="button" name="dismiss">Zamknij</button>
+    <div style="width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <button type="button" class="btn secondary" name="add">+ Dodaj pracownika do porównania</button>
+      <select aria-label="Pracownik do porównania" name="other" hidden></select>
+      <div class="peers" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    </div></form>
     <p style="font-size:13px;color:#40596b;margin:12px 0">Miesiąc według daty zakończenia centrali. Raport obejmuje cały czas pracownika przy danym wpisie, także z poprzednich miesięcy.</p>
     <div role="status"></div><iframe title="Podgląd raportu pracownika" style="border:0;width:100%;height:62vh;background:white" hidden></iframe>`;
   document.body.append(dialog);
@@ -3098,15 +3103,43 @@ function openEmployeeReport(){
     period.add(new Option(new Date(m+'-01T12:00:00').toLocaleDateString('pl-PL',{year:'numeric',month:'long'}),m));
   for(const t of unique([$('statType').value,...closed.map(e=>e.device_type)]))device.add(new Option(t,t));
   worker.value=$('statEmployee').value;period.value=month;device.value=$('statType').value;
-  for(const field of [worker,period,device])field.style.cssText='display:block;color:#192d3e;background:white;border:1px solid #aebac5;border-radius:6px;padding:8px;max-width:min(235px,75vw);margin-top:5px';
+  const {add,other}=form.elements,peers=new Set(),chips=form.querySelector('.peers');
+  add.onclick=()=>{
+    if(!worker.value){worker.focus();worker.reportValidity();return}
+    other.hidden=!other.hidden;
+    if(!other.hidden)other.focus();
+  };
+  function updatePeers(){
+    if(other.value && other.value!==worker.value)peers.add(other.value);
+    other.hidden=true;
+    other.replaceChildren(new Option('Wybierz kolejną osobę',''));
+    for(const opt of worker.options){
+      if(!opt.value)continue;
+      opt.disabled=peers.has(opt.value);
+      if(!opt.disabled && opt.value!==worker.value)other.add(new Option(opt.value,opt.value));
+    }
+    add.disabled=other.options.length===1;
+    chips.replaceChildren();
+    for(const n of peers){
+      const chip=document.createElement('button');
+      chip.type='button';chip.textContent=n+'  ×';chip.title='Usuń z porównania';
+      chip.setAttribute('aria-label','Usuń z porównania: '+n);
+      chip.style.cssText='background:#fff0df;color:#733900;border:1px solid #efab73;padding:7px 10px;border-radius:16px;cursor:pointer';
+      chip.onclick=()=>{peers.delete(n);preview()};
+      chips.append(chip);
+    }
+  }
+  for(const field of [worker,period,device,other])field.style.cssText='display:block;color:#192d3e;background:white;border:1px solid #aebac5;border-radius:6px;padding:8px;max-width:min(235px,75vw);margin-top:5px';
   function preview(){
+    updatePeers();
+    const names=[worker.value,...peers];
     const name=worker.value,m=period.value,t=device.value;
     download.disabled=print.disabled=true;frame.hidden=true;
-    const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&(e.employees||[]).includes(name))
+    const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&names.some(n=>(e.employees||[]).includes(n)))
       .sort((a,b)=>a.end_date.localeCompare(b.end_date)||String(a.number).localeCompare(String(b.number),'pl'));
     status.textContent=!name?'Wybierz pracownika, aby zobaczyć raport.':!entries.length?'Brak zakończonych wpisów dla tego wyboru.':'';
     if(!entries.length)return;
-    const html=employeeReportHTML(entries,name,period.selectedOptions[0].text,device.selectedOptions[0].text);
+    const html=employeeReportHTML(entries,name,period.selectedOptions[0].text,device.selectedOptions[0].text,names);
     frame.onload=()=>{if(!frame.hidden)download.disabled=print.disabled=false};
     frame.srcdoc=html;frame.hidden=false;
   }
@@ -3116,11 +3149,11 @@ function openEmployeeReport(){
     if(download.disabled)return;
     download.disabled=true;download.textContent='Tworzę PDF…';
     const doc=frame.contentDocument;
-    const filename=['Raport',HALL,worker.value,period.value||'cały okres',device.value].filter(Boolean).join('_').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.pdf';
+    const filename=[peers.size?'Porównanie':'Raport',HALL,peers.size?(peers.size+1)+'_osób':worker.value,period.value||'cały okres',device.value].filter(Boolean).join('_').replace(/[^\p{L}\p{N}._-]+/gu,'_')+'.pdf';
     try{
       if(!window.cgSavePDF)await new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./cg-pdf.js?v=20261214';
+        script.src='./cg-pdf.js?v=20261215';
         script.onload=resolve;script.onerror=reject;document.head.append(script);
       });
       if(dialog.open && doc===frame.contentDocument && !frame.hidden){
@@ -3136,19 +3169,21 @@ function openEmployeeReport(){
   print.onclick=()=>{
     if(print.disabled)return;
     const old=document.title;
-    document.title='Raport '+worker.value+' '+(period.value||'cały okres');
+    document.title=(peers.size?'Porównanie pracowników':'Raport '+worker.value)+' '+(period.value||'cały okres');
     try{frame.contentWindow.focus();frame.contentWindow.print()}finally{document.title=old}
   };
   form.elements.dismiss.onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();preview();
 }
-function employeeReportHTML(entries,name,period,device){
-  const rows=entries.map(e=>{
+function employeeReportHTML(entries,name,period,device,names=[name]){
+  function rowsOf(name){return entries.filter(e=>e.employees.includes(name)).map(e=>{
     const i=e.employees.indexOf(name),p=employeeParticipation(e,name,i);
     const partial=(p.from_date&&p.from_time)||(p.to_date&&p.to_time);
     return {e,kind:partial?2:e.employees.filter(Boolean).length>1?1:0,mins:effectiveMins(e,name,i)};
   });
+  }
+  const rows=rowsOf(name);
   const sum=g=>g.reduce((n,r)=>n+r.mins,0);
   const avg=g=>g.length?fmt(sum(g)/g.length):'—';
   const byType=new Map();
@@ -3166,13 +3201,13 @@ function employeeReportHTML(entries,name,period,device){
   }
   const full=rows.filter(r=>r.kind!==2);
   const date=d=>d.split('-').reverse().join('.');
-  const details=rows.map(({e,kind,mins})=>{
+  const details=rows=>rows.map(({e,kind,mins})=>{
     const note=notesWithoutSection(e.notes),section=sectionFromNotes(e.notes);
     return '<tbody>'+tr([e.number+(section?' · '+section:''),e.device_type||'Brak typu',date(e.end_date),['Samodzielnie','W zespole','Częściowy'][kind],fmt(mins)])+
       (note?'<tr><td class="note" colspan="5"><b>Uwagi: </b>'+esc(note)+'</td></tr>':'')+'</tbody>';
   }).join('');
   const subtitle=[hallName(),period,device].map(esc).join(' &nbsp; / &nbsp; ');
-  return `<!doctype html><html lang="pl"><meta charset="utf-8"><title>Raport ${esc(name)} – ${esc(period)}</title>
+  const html=`<!doctype html><html lang="pl"><meta charset="utf-8"><title>Raport ${esc(name)} – ${esc(period)}</title>
   <style>
   @page{size:A4;margin:13mm 12mm}
   *{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
@@ -3209,7 +3244,27 @@ function employeeReportHTML(entries,name,period,device){
   <p>Czas (godz:min) dotyczy wyłącznie tego pracownika, po odjęciu przerw i uwzględnieniu korekt. O miesiącu decyduje data zakończenia centrali. Wliczono cały czas przy zakończonych wpisach, również z wcześniejszych miesięcy.</p>
   <section><header>CLIMA GOLD · WYKAZ PRAC</header><h2>${esc(name)}</h2><p>${subtitle}</p>
   <p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>
-  <table class="list">${head(['Numer / oznaczenie','Typ','Zakończenie','Udział','Czas'])}${details}</table></section></body></html>`;
+  <table class="list">${head(['Numer / oznaczenie','Typ','Zakończenie','Udział','Czas'])}${details(rows)}</table></section></body></html>`;
+  if(names.length===1)return html;
+  const people=names.map(n=>[n,n===name?rows:rowsOf(n)]);
+  const types=[...new Set(entries.map(e=>e.device_type||'Brak typu'))].sort((a,b)=>a.localeCompare(b,'pl'));
+  const stat=g=>g.length?avg(g)+' ('+g.length+')':'—';
+  const block=(title,labels,values)=>'<h2>'+esc(title)+'</h2><table>'+head(labels)+'<tbody>'+people.map(([n,g])=>tr([n,...values(g)])).join('')+'</tbody></table>';
+  const breakdown=g=>[0,1,2].map(k=>g.filter(r=>r.kind===k));
+  return html.slice(0,html.indexOf('<body>'))+`<body class="comparison">
+  <header>CLIMA GOLD <span>${new Date().toLocaleDateString('pl-PL')}</span></header>
+  <h1>Porównanie pracowników</h1><p>${subtitle}</p>
+  ${block('Zakończone prace',['Pracownik','Wpisy','Samodzielnie','W zespole','Częściowo','Czas'],g=>[g.length,...breakdown(g).map(x=>x.length),g.length?fmt(sum(g)):'—'])}
+  <p>Czas w godz:min dotyczy każdej osoby osobno. Wspólna centrala pojawia się u każdego uczestnika. O miesiącu decyduje data zakończenia centrali.</p>
+  <p>Średnie poniżej: czas na wpis (liczba wpisów). Pełny udział obejmuje pracę samodzielną i zespołową. Częściowy udział nie wchodzi do tej średniej. Kreska oznacza brak danych.</p>
+  ${types.map(t=>block(t+' · średni czas',['Pracownik','Pełny udział','Samodzielnie','W zespole','Częściowo'],g=>{
+    const a=g.filter(r=>(r.e.device_type||'Brak typu')===t);
+    return [stat(a.filter(r=>r.kind!==2)),...breakdown(a).map(stat)];
+  })).join('')}
+  ${people.filter(([,g])=>g.length).map(([n,g])=>`<section><header>CLIMA GOLD · WYKAZ PRAC</header><h2>${esc(n)}</h2><p>${subtitle}</p>
+  <p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>
+  <table class="list">${head(['Numer / oznaczenie','Typ','Zakończenie','Udział','Czas'])}${details(g)}</table></section>`).join('')}
+  </body></html>`;
 }
 
 function statsData(){

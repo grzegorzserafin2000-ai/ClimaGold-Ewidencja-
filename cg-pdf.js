@@ -492,7 +492,7 @@ window.cgSavePDF=function(source,filename){
  const left=34,w=pdf.internal.pageSize.getWidth()-2*left;
  const get=sel=>source.querySelector(sel).textContent.replace(/\u00a0/g,' ');
  const all=sel=>Array.from(source.querySelectorAll(sel));
- const name=get('h1'),subtitle=get('body>p');
+ let name=get('h1'),subtitle=get('body>p');
  pdf.setProperties({title:'Raport '+name+' – '+subtitle});
  let y=0;
  function text(value,x,top,size,bold=false,color=navy,align='left'){
@@ -539,6 +539,15 @@ window.cgSavePDF=function(source,filename){
    y=pdf.lastAutoTable.finalY+18;
  }
  page('CLIMA GOLD');
+ const sections=all('section');
+ if(source.body.classList.contains('comparison')){
+   const blocks=all('body>table');
+   blocks.forEach((el,i)=>{
+     title(el.previousElementSibling.textContent);
+     table(el,i?[28,18,19,17,18]:[27,10,18,16,16,13]);
+     if(!i)for(const p of all('body>p').slice(1)){lines(p.textContent,9,false,muted);y+=7}
+   });
+ }else{
  all('main div').forEach((el,i)=>{
    const x=left+i*(w+8)/4,cw=(w-24)/4;
    pdf.setFillColor(pale).rect(x,y,cw,61,'F').setFillColor(orange).rect(x,y,cw,3,'F');
@@ -552,11 +561,17 @@ window.cgSavePDF=function(source,filename){
  title(headings[1].textContent);table(tables[1],[24,18,21,18,19]);
  title(headings[2].textContent);
  for(const p of paras.slice(2)){lines(p.textContent,9,false,muted);y+=7}
- pdf.addPage();page('CLIMA GOLD  /  WYKAZ PRAC');
- lines(get('section p:last-of-type'),9,false,muted);y+=5;
- table(source.querySelector('.list'),[36,17,17,19,11],true);
+ }
+ const starts=new Map([[1,name]]);
+ for(const section of sections){
+   name=section.querySelector('h2').textContent;
+   pdf.addPage();starts.set(pdf.getNumberOfPages(),name);page('CLIMA GOLD  /  WYKAZ PRAC');
+   lines(section.querySelector('p:last-of-type').textContent,9,false,muted);y+=5;
+   table(section.querySelector('.list'),[36,17,17,19,11],true);
+ }
  const pages=pdf.getNumberOfPages();
  for(let i=1;i<=pages;i++){
+   if(starts.has(i))name=starts.get(i);
    pdf.setPage(i);pdf.setDrawColor('#cad6df').line(left,800,left+w,800);
    text(name+'  ·  '+subtitle.slice(0,55),left,816,8,false,muted);
    text(i+' / '+pages,left+w,816,8,true,navy,'right');
