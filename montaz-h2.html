@@ -3152,6 +3152,7 @@ function openEmployeeReport(){
       <label style="width:118px"><span class="rlabel">Rok</span><select name="year"><option value="">Cały okres</option></select></label>
       <div style="width:164px"><span class="rlabel">Miesiąc</span><details><summary>${calendar}<span></span>${icon('M6 9l6 6 6-6')}</summary><div class="months"></div></details></div>
       <label style="flex:1 1 175px;min-width:0"><span class="rlabel">Typ urządzenia</span><select name="device"><option value="">Wszystkie rodzaje</option></select></label>
+      <label style="display:inline-flex;align-items:center;gap:7px;min-height:38px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap"><input type="checkbox" name="showNotes" checked style="width:17px;height:17px;margin:0;accent-color:#f87919;cursor:pointer">Pokaż uwagi</label>
       <button type="submit" disabled>${icon('M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5')}<span>Pobierz PDF</span></button>
       <button type="button" name="paper" disabled>${icon('M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1')}Drukuj</button>
     </div></form>
@@ -3231,7 +3232,7 @@ function openEmployeeReport(){
       .sort((a,b)=>a.end_date.localeCompare(b.end_date)||String(a.number).localeCompare(String(b.number),'pl'));
     status.textContent=!name?'Wybierz pracownika, aby zobaczyć raport.':!entries.length?'Brak zakończonych wpisów dla tego wyboru.':'';
     if(!entries.length)return;
-    const html=employeeReportHTML(entries,name,periodTitle(),device.selectedOptions[0].text,names);
+    const html=employeeReportHTML(entries,name,periodTitle(),device.selectedOptions[0].text,names,form.elements.showNotes.checked);
     frame.onload=()=>{if(!frame.hidden)download.disabled=print.disabled=false};
     frame.srcdoc=html;frame.hidden=false;
   }
@@ -3268,7 +3269,7 @@ function openEmployeeReport(){
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();preview();
 }
-function employeeReportHTML(entries,name,period,device,names=[name]){
+function employeeReportHTML(entries,name,period,device,names=[name],showNotes=true){
   function rowsOf(name){return entries.filter(e=>e.employees.includes(name)&&!workerIsExtraInEntry(e,name)).map(e=>{
     const i=e.employees.indexOf(name),p=employeeParticipation(e,name,i);
     const partial=(p.from_date&&p.from_time)||(p.to_date&&p.to_time);
@@ -3294,7 +3295,7 @@ function employeeReportHTML(entries,name,period,device,names=[name]){
   const full=rows.filter(r=>r.kind!==2);
   const date=d=>d.split('-').reverse().join('.');
   const details=rows=>rows.map(({e,kind,mins})=>{
-    const note=notesWithoutSection(e.notes),section=sectionFromNotes(e.notes);
+    const note=showNotes?notesWithoutSection(e.notes):'',section=sectionFromNotes(e.notes);
     return '<tbody>'+tr([e.number+(section?' · '+section:''),e.device_type||'Brak typu',date(e.end_date),['Samodzielnie','W zespole','Częściowy'][kind],fmt(mins)])+
       (note?'<tr><td class="note" colspan="5"><b>Uwagi: </b>'+esc(note)+'</td></tr>':'')+'</tbody>';
   }).join('');
@@ -3336,7 +3337,7 @@ function employeeReportHTML(entries,name,period,device,names=[name]){
   <p>Pełny udział obejmuje pracę samodzielną i zespołową bez późniejszego dołączenia lub wcześniejszego zakończenia. Średnia dla udziałów częściowych obejmuje tylko czas udziału. Kreska oznacza brak wpisów.</p>
   <p>Czas (godz:min) dotyczy wyłącznie tego pracownika, po odjęciu przerw i uwzględnieniu korekt. O miesiącu decyduje data zakończenia centrali. Wliczono cały czas przy zakończonych wpisach, również z wcześniejszych miesięcy.</p>
   <section><header>${logo}<span>WYKAZ PRAC</span></header><h2>${esc(name)}</h2><p>${subtitle}</p>
-  <p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>
+  ${showNotes?'<p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>':''}
   <table class="list">${head(['Numer / oznaczenie','Typ','Zakończenie','Udział','Czas'])}${details(rows)}</table></section></body></html>`;
   if(names.length===1)return html;
   const people=names.map(n=>[n,n===name?rows:rowsOf(n)]);
@@ -3355,7 +3356,7 @@ function employeeReportHTML(entries,name,period,device,names=[name]){
     return [stat(a.filter(r=>r.kind!==2)),...breakdown(a).map(stat)];
   })).join('')}
   ${people.filter(([,g])=>g.length).map(([n,g])=>`<section><header>${logo}<span>WYKAZ PRAC</span></header><h2>${esc(n)}</h2><p>${subtitle}</p>
-  <p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>
+  ${showNotes?'<p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>':''}
   <table class="list">${head(['Numer / oznaczenie','Typ','Zakończenie','Udział','Czas'])}${details(g)}</table></section>`).join('')}
   </body></html>`;
 }
