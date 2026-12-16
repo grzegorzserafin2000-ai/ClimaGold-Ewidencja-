@@ -141,7 +141,10 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.querySelectorAll('.dash-kpi-icon').forEach((el,i)=>el.innerHTML=cgIcon(glyphs[i]));
  const labels=['W toku','Zakończone dziś','Pracownicy przy pracy'];
  document.querySelectorAll('.dash-kpi-label').forEach((el,i)=>{if(i<3)el.textContent=labels[i]});
- for(const [sel,path] of Object.entries({'.hall':'M14 2 4 14h7l-1 8 10-12h-7z','#refreshBtn':'M21 4v6h-6M3 20v-6h6M21 10A9 9 0 0 0 4 8M3 14a9 9 0 0 0 17 2','#dailyExceptionsToggle':'M3 6h6m4 0h8M3 17h10m4 0h4M9 3v6m8 5v6','#exportEntriesXlsBtn':'M4 3h16v18H4zM4 9h16M4 15h16M10 9v12'})){
+ const wrench='M21 6a6 6 0 0 1-7.6 7.6l-7.3 7.3a2.1 2.1 0 0 1-3-3l7.3-7.3A6 6 0 0 1 18 3l-4 4 3 3z';
+ const gear='M9 2h6l.6 3 2 1.2 2.8-.9 2 3.6-2.2 2v2.2l2.2 2-2 3.6-2.8-.9-2 1.2-.6 3H9l-.6-3-2-1.2-2.8.9-2-3.6 2.2-2v-2.2l-2.2-2 2-3.6 2.8.9 2-1.2zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0';
+ const hallIcon=({M1:wrench,M2:wrench,AUTO:gear})[window.HALL]||'M14 2 4 14h7l-1 8 10-12h-7z';
+ for(const [sel,path] of Object.entries({'.hall':hallIcon,'#refreshBtn':'M21 4v6h-6M3 20v-6h6M21 10A9 9 0 0 0 4 8M3 14a9 9 0 0 0 17 2','#dailyExceptionsToggle':'M3 6h6m4 0h8M3 17h10m4 0h4M9 3v6m8 5v6','#exportEntriesXlsBtn':'M4 3h16v18H4zM4 9h16M4 15h16M10 9v12'})){
    if(q(sel))q(sel).insertAdjacentHTML('afterbegin',cgIcon(path));
  }
 });
