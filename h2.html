@@ -1321,8 +1321,8 @@ body{background:#f3f5f7}
 .online .btn.secondary{background:#f5f7f8;color:#26313a}
 @media(max-width:800px){body{background-attachment:scroll}.side{background-size:100% 100%}.side .climagold-logo{width:min(100%,194px)}}
 </style>
-<link rel="stylesheet" href="./climagold-theme.css?v=20261216a">
-<script src="./climagold-theme.js?v=20261216b"></script>
+<link rel="stylesheet" href="./climagold-theme.css?v=20261216e">
+<script src="./climagold-theme.js?v=20261216e"></script>
 <link rel="stylesheet" href="./climagold-undo.css?v=20261105"><script defer src="./climagold-undo.js?v=20261105"></script>
 </head><body>
 <div id="login" class="login"><div class="box"><button type="button" class="btn secondary" onclick="location.href='./index.html'" style="width:100%;margin:0 0 14px">← Wróć do wyboru działu</button><div class="brand"><img class="climagold-logo" src="./climagold-logo.svg" alt="ClimaGold"></div><h2>Elektrycy H2</h2><div class="hint">Wspólna baza online</div><div class="field"><label>Login</label><input id="lu" value="brygadzista" autocomplete="username"></div><div class="field"><label>Hasło</label><input id="lp" type="password" autocomplete="current-password"></div><button class="btn" onclick="doLogin()">Zaloguj</button><div id="le" class="error"></div></div></div>
@@ -1424,7 +1424,7 @@ body{background:#f3f5f7}
 <section id="entries" class="view"><div class="toolbar entry-toolbar"><div class="entry-actions"><button id="addbtn" class="btn" onclick="openEntry()">+ Dodaj wpis</button><button id="undoEntryChangeBtn" type="button" class="btn secondary" style="display:none" onclick="cgUndoOpen()">↶ Cofnij ostatnią zmianę</button><button id="undoEntryDeleteBtn" class="btn secondary" style="display:none" onclick="undoDeletedEntry()">↶ Cofnij usunięcie</button><button type="button" id="entryMonth" value="" popovertarget="cgCalendar" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18M8 16h2m4 0h2"/></svg><span>Cały okres</span></button><button id="exportEntriesXlsBtn" class="btn secondary" onclick="exportEntriesXLS()">Eksport XLS</button></div><div class="entry-filters"><button id="entryAllBtn" class="btn secondary entryfilter active" onclick="setEntryFilter('all')">Wszystkie</button><button id="entryOngoingBtn" class="btn secondary entryfilter" onclick="setEntryFilter('ongoing')">W TOKU</button><button id="entryStoppedBtn" class="btn secondary entryfilter" onclick="setEntryFilter('stopped')">ZATRZYMANE</button><button id="entryDoneBtn" class="btn secondary entryfilter" onclick="setEntryFilter('done')">ZAKOŃCZONE</button><select id="entryTypeFilter" onchange="renderEntries()" class="entryselect"><option value="">Wszystkie rodzaje central</option></select><select id="entryEmployeeFilter" onchange="renderEntries()" class="entryselect"><option value="">Wszyscy pracownicy</option></select></div><div class="entry-search-row"><input id="search" class="entry-search" placeholder="Szukaj nr, pracownika lub typu" oninput="renderEntries()"></div></div><div class="tablewrap"><table><thead><tr><th>Nr centrali</th><th>Typ</th><th>Pracownicy</th><th>Status</th><th>Data</th><th>System</th><th>Czas</th><th>Uwagi</th><th class="actioncol">Akcje</th></tr></thead><tbody id="et"></tbody></table></div></section>
 <section id="stats" class="view">
   <div class="toolbar">
-    <select id="month" aria-label="Miesiąc" class="cg-month" onchange="renderStats()" style="padding:9px"></select>
+    <button type="button" id="month" value="" popovertarget="cgStatsCalendar" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18M8 16h2m4 0h2"/></svg><span>Cały okres</span></button>
     <select id="statType" onchange="renderStats()" style="padding:9px;width:clamp(170px,calc(100vw - 1100px),328px);text-overflow:ellipsis"></select>
     <select id="statEmployee" onchange="renderStats()" style="padding:9px"><option value="">Wszyscy pracownicy</option></select>
     <button class="btn secondary" onclick="exportStatsCSV()">Eksport CSV</button>
@@ -2421,7 +2421,6 @@ function renderDashboardTest(){
 }
 
 function renderAll(){
-  cgMonths(D.entries);
   renderWorkPlan();renderDashboardTest();renderTodaySystemPicker();renderDailyExceptions();renderSettings();renderUsers();renderRatings();
   var old=$('statType').value,oldStatEmp=$('statEmployee')?$('statEmployee').value:'';
   $('statType').innerHTML='<option value="">Wszystkie rodzaje</option>'+visibleDeviceTypes().map(function(t){return'<option'+(t===old?' selected':'')+'>'+esc(t)+'</option>'}).join('');
@@ -2430,7 +2429,10 @@ function renderAll(){
   if($('entryTypeFilter'))$('entryTypeFilter').innerHTML='<option value="">Wszystkie rodzaje central</option>'+visibleDeviceTypes().map(function(t){return'<option value="'+esc(t)+'"'+(t===oldType?' selected':'')+'>'+esc(t)+'</option>'}).join('');
   if($('entryEmployeeFilter'))$('entryEmployeeFilter').innerHTML='<option value="">Wszyscy pracownicy</option>'+allWorkers().map(function(n){return'<option value="'+esc(n)+'"'+(n===oldEmp?' selected':'')+'>'+esc(n)+'</option>'}).join('');
   renderEntries();
-  if(!$('month').value)$('month').value=new Date().toISOString().slice(0,7);
+  if(!$('month').dataset.initialized){
+    $('month').value=localDate(new Date()).slice(0,7);
+    $('month').dataset.initialized='1';
+  }
   renderStats()
 }
 
@@ -3375,6 +3377,7 @@ function renderAvgFullChart(rows){
   el.innerHTML=a.map(function(x){var w=max?x.avgFull/max*100:0;return'<div class="chartrow"><div class="chartname" title="'+esc(x.name)+'">'+x.place+'. '+esc(x.name)+'</div><div class="charttrack"><div class="barseg full" style="width:'+w.toFixed(2)+'%"></div></div><div class="chartvalue">'+fmt(x.avgFull)+' · '+x.full+' pełn'+(x.full===1?'a':'e')+'</div></div>'}).join('')
 }
 function renderStats(){
+  cgCalendarLabel('month');
   var d=statsData();
   $('sk1').textContent=d.entries.length;
   $('sk2').textContent=fmt(d.total);

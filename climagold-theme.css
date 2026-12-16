@@ -258,7 +258,8 @@ html body select:not([multiple],[size]){
  color:var(--ink);background-color:var(--cg-list);transition:box-shadow .16s,border-color .16s;
 }
 html body select:disabled{cursor:default}
-html body select.cg-month{min-width:166px}
+#app #month{min-width:166px;min-height:40px;border-radius:9px;font-size:13px}
+#app #month:is(:hover,:focus-visible),body:has(#cgStatsCalendar:popover-open) #app #month{border-color:#f47d21;box-shadow:0 0 0 3px #fa781822}
 html body select:not(:disabled):is(:focus-visible,:open){
  border-color:#ff812b!important;outline:none!important;box-shadow:var(--cg-glow)!important
 }
@@ -299,22 +300,22 @@ html body select:not(:disabled):is(:focus-visible,:open){
 #cgClock .cg-hours span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 @media(max-width:550px){#cgClock{--time-inset:18px}}
 
-#app #workPlanDate,#app #entries #entryMonth{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:8px 13px;background:var(--cg-list);color:var(--ink);border:1px solid var(--cg-edge);font-weight:600;cursor:pointer}
-#workPlanDate svg,#entryMonth svg{width:18px;height:18px;color:#fa791e}
-#app #entries #entryMonth:is(:hover,:focus-visible),body:has(:is(#cgCalendar,#cgPlanCalendar):popover-open) #app #entries #entryMonth{border-color:#f47d21;box-shadow:0 0 0 3px #fa781822}
-:is(#cgCalendar,#cgPlanCalendar){position:fixed;inset:auto;margin:0;padding:14px;width:min(362px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:var(--cg-list);color:var(--ink);border:1px solid var(--cg-edge);border-radius:15px;box-shadow:0 12px 40px #0004}
-:is(#cgCalendar,#cgPlanCalendar) header,:is(#cgCalendar,#cgPlanCalendar) footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
-:is(#cgCalendar,#cgPlanCalendar) strong{font:700 19px Arial;color:var(--ink)}
-:is(#cgCalendar,#cgPlanCalendar) button{font:600 13px Arial;color:var(--ink);background:#8881;border:1px solid transparent;cursor:pointer;border-radius:9px;padding:0 2px;min-height:42px}
-:is(#cgCalendar,#cgPlanCalendar) header button{font:24px Arial;width:40px;min-height:36px;color:var(--cg-on)}
-:is(#cgCalendar,#cgPlanCalendar) .cg-dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
-:is(#cgCalendar,#cgPlanCalendar) .cg-dates button::first-letter{text-transform:uppercase}
-:is(#cgCalendar,#cgPlanCalendar) footer{border-top:1px solid var(--cg-edge);padding-top:12px}
-:is(#cgCalendar,#cgPlanCalendar) footer button{flex:1;background:transparent;color:var(--cg-on)}
-:is(#cgCalendar,#cgPlanCalendar) button[aria-current]{border-color:#ff812b}
-:is(#cgCalendar,#cgPlanCalendar) button:is(:hover,:focus-visible){background:var(--cg-hov);outline:1px solid #ff812b}
-:is(#cgCalendar,#cgPlanCalendar) button[aria-pressed=true]{background:#ff801f;color:#151515}
-@media(max-width:355px){:is(#cgCalendar,#cgPlanCalendar){padding:9px}:is(#cgCalendar,#cgPlanCalendar) button{font-size:12px}}
+#app #month,#app #workPlanDate,#app #entries #entryMonth{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:8px 13px;background:var(--cg-list);color:var(--ink);border:1px solid var(--cg-edge);font-weight:600;cursor:pointer}
+#month svg,#workPlanDate svg,#entryMonth svg{width:18px;height:18px;color:#fa791e}
+#app #entries #entryMonth:is(:hover,:focus-visible),body:has(:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar):popover-open) #app #entries #entryMonth{border-color:#f47d21;box-shadow:0 0 0 3px #fa781822}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar){position:fixed;inset:auto;margin:0;padding:14px;width:min(362px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:var(--cg-list);color:var(--ink);border:1px solid var(--cg-edge);border-radius:15px;box-shadow:0 12px 40px #0004}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) header,:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) strong{font:700 19px Arial;color:var(--ink)}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) button{font:600 13px Arial;color:var(--ink);background:#8881;border:1px solid transparent;cursor:pointer;border-radius:9px;padding:0 2px;min-height:42px}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) header button{font:24px Arial;width:40px;min-height:36px;color:var(--cg-on)}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) .cg-dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) .cg-dates button::first-letter{text-transform:uppercase}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) footer{border-top:1px solid var(--cg-edge);padding-top:12px}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) footer button{flex:1;background:transparent;color:var(--cg-on)}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) button[aria-current]{border-color:#ff812b}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) button:is(:hover,:focus-visible){background:var(--cg-hov);outline:1px solid #ff812b}
+:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) button[aria-pressed=true]{background:#ff801f;color:#151515}
+@media(max-width:355px){:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar){padding:9px}:is(#cgCalendar,#cgPlanCalendar,#cgStatsCalendar) button{font-size:12px}}
 
 #app #workPlanDate{min-height:40px;border-radius:9px;min-width:155px}
 #app #workPlanDate:is(:hover,:focus-visible),body:has(#cgPlanCalendar:popover-open) #workPlanDate{border-color:#f47d21;box-shadow:0 0 0 3px #fa781822}

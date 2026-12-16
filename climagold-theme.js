@@ -159,35 +159,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  screen.prepend(art);
 });
 
-function cgMonths(entries){
-  const current=new Date().getFullYear(), years=new Set([current,current-1]);
-  const names='styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień'.split(' ');
-  for(const entry of entries||[]){
-    for(const date of [entry.start_date,entry.end_date]){
-      if(/^\d{4}-/.test(date)) years.add(Number(date.slice(0,4)));
-    }
-  }
-  for(const id of ['month']){
-    const field=document.getElementById(id);
-    if(!field) continue;
-    const value=field.value;
-    if(value) years.add(Number(value.slice(0,4)));
-    const sorted=Array.from(years).sort((a,b)=>b-a);
-    if(field.dataset.years===sorted.join()) continue;
-    field.dataset.years=sorted.join();
-    field.replaceChildren(new Option('Cały okres',''));
-    for(const year of sorted){
-      const group=document.createElement('optgroup');
-      group.label=String(year);
-      for(let i=11;i>=0;i--) group.append(new Option(names[i]+' '+year,year+'-'+String(i+1).padStart(2,'0')));
-      field.append(group);
-    }
-    field.value=value;
-  }
-}
-
-function cgCalendarLabel(){
- const trigger=document.getElementById('entryMonth');
+function cgCalendarLabel(id='entryMonth'){
+ const trigger=document.getElementById(id);
  const [year,month]=trigger.value.split('-');
  const label=year?new Date(+year,month-1,1).toLocaleDateString('pl-PL',{month:'long',year:'numeric'}):'Cały okres';
  trigger.querySelector('span').textContent=label;
@@ -196,6 +169,7 @@ function cgCalendarLabel(){
 
 document.addEventListener('DOMContentLoaded',()=>{
   cgMakeCalendar('entryMonth',false);
+  cgMakeCalendar('month',false);
   cgMakeCalendar('workPlanDate',true);
 });
 function cgMakeCalendar(id,daily){
@@ -206,7 +180,7 @@ function cgMakeCalendar(id,daily){
  panel.className='cg-calendar';
  panel.setAttribute('popover','auto');
  panel.setAttribute('role','dialog');
- panel.setAttribute('aria-label',daily?'Wybierz dzień grafiku':'Wybierz miesiąc ewidencji');
+ panel.setAttribute('aria-label',daily?'Wybierz dzień grafiku':id==='month'?'Wybierz miesiąc statystyk':'Wybierz miesiąc ewidencji');
  const unit=daily?'miesiąc':'rok';
  panel.innerHTML='<header><button aria-label="Poprzedni '+unit+'">‹</button>'+
    (daily?'<select aria-label="Miesiąc grafiku"></select>':'')+
@@ -231,7 +205,7 @@ function cgMakeCalendar(id,daily){
    panel.hidePopover();
    if(value!==trigger.value||!daily){
      trigger.value=value;
-     if(daily)workPlanDateChanged();else entryMonthChanged();
+     if(daily)workPlanDateChanged();else if(id==='month')renderStats();else entryMonthChanged();
    }
    trigger.focus({preventScroll:true});
  }
