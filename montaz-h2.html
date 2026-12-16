@@ -1332,7 +1332,7 @@ body{background:#f3f5f7}
   <button data-v="stats"><span class="navsvg"><svg viewBox="0 0 24 24"><path d="M4 20h3V10H4v10Zm6 0h4V4h-4v16Zm7 0h3V7h-3v13Z"/></svg></span><span>Statystyki</span></button>
   <button data-v="ratings"><span class="navsvg"><svg viewBox="0 0 24 24"><path d="m12 2 3 6 6.5 1-4.8 4.7 1.1 6.6L12 17.2l-5.8 3.1 1.1-6.6L2.5 9 9 8l3-6Z"/></svg></span><span>Oceny</span></button>
   <button data-v="settings"><span class="navsvg"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.6-2-3.5-2.5 1a7.8 7.8 0 0 0-1.7-1L14.8 3h-4l-.4 2.9a7.8 7.8 0 0 0-1.7 1l-2.5-1-2 3.5 2 1.6a7.8 7.8 0 0 0 0 2l-2 1.6 2 3.5 2.5-1a7.8 7.8 0 0 0 1.7 1l.4 2.9h4l.4-2.9a7.8 7.8 0 0 0 1.7-1l2.5 1 2-3.5-2-1.6ZM12.8 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z"/></svg></span><span>Ustawienia</span></button>
-  <button data-v="users"><span class="navsvg"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm-9 9c0-4.4 4-7 9-7s9 2.6 9 7H3Z"/></svg></span><span>Użytkownicy</span></button>
+  <button data-v="users"><span class="navsvg"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm-9 9c0-4.4 4-7 9-7s9 2.6 9 7H3Z"/></svg></span><span>Konta</span></button>
 </div><div class="online"><div><b id="onlineState">ONLINE</b> · <span id="onlineTime">łączenie…</span></div><div class="statusbuttons"><button class="btn secondary" onclick="exportBackup()">Kopia</button><button id="restoreBtn" class="btn secondary" onclick="importBackup()">Przywróć</button><button class="btn secondary" onclick="logout()">Wyloguj</button></div></div></aside><main class="main"><div class="top"><div><h1 id="title">Dashboard</h1><span id="who" class="muted"></span></div><button id="refreshBtn" class="btn secondary" onclick="refreshData(true)">Odśwież</button></div>
 
 <section id="dashboard" class="view active">
@@ -1636,7 +1636,44 @@ body{background:#f3f5f7}
 
   <div class="settingssavebar"><button class="btn settingssavebtn" onclick="saveSettings()">Zapisz ustawienia</button></div>
 </section>
-<section id="users" class="view"><div class="card"><h3>Nowe konto</h3><div class="grid"><div class="field"><label>Login</label><input id="nu"></div><div class="field"><label>Hasło</label><input id="np" type="password"></div><div class="field"><label>Rola</label><select id="nr"><option value="supervisor">Przełożony</option><option value="viewer">Tylko podgląd</option><option value="admin">Administrator</option></select></div></div><button class="btn" onclick="addUser()">Dodaj konto</button></div><div class="card" style="margin-top:14px"><div id="ul"></div></div></section>
+<section id="users" class="view">
+<style>
+#acHead,.acRow,.acBtns,.acEditor footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#acHead{justify-content:space-between;margin-bottom:16px}
+#acHead h2,.acEditor h2{margin:0;font-size:19px}
+#acHead p,.acEditor p,.acRow small{display:block;color:var(--muted);font-size:13px;margin:6px 0 0;line-height:1.5}
+#ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,385px),1fr));gap:14px}
+.acRow{padding:20px;border:1px solid var(--line);border-radius:15px;background:var(--card);min-width:0}
+.acRow.mine{border-color:#f87c256e;background:linear-gradient(115deg,#ff82200c,transparent),var(--card)}
+.acAvatar{display:grid;place-items:center;background:#ff811521;color:var(--cg-on);font-size:17px;font-weight:bold;width:48px;height:48px;border-radius:50%}
+.acInfo{flex:1;min-width:130px;overflow-wrap:anywhere}
+.acInfo b{font-size:17px}
+.acBtns{width:100%;border-top:1px solid var(--line);padding-top:14px;gap:8px}
+.acBtns span{font-size:12px;color:var(--muted);margin-right:auto}
+.acBtns button{font-size:12px;padding:8px 12px}
+.acEditor{padding:22px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:min(440px,94vw);max-height:92dvh}
+.acEditor::backdrop{background:#0009}
+.acEditor label{display:grid;gap:6px;font-size:13px;font-weight:bold;margin:16px 0 0}
+.acEditor input,.acEditor select{font:14px Arial;padding:11px;width:100%;border:1px solid var(--line);border-radius:9px}
+.acEditor summary{cursor:pointer;color:var(--cg-on);font-weight:bold;font-size:13px;margin-top:18px}
+.acEditor footer{justify-content:flex-end;margin-top:20px}
+.acEditor [role=alert]{color:var(--cg-on)}
+</style>
+<div id="acHead"><div><h2>Konta użytkowników</h2></div><button class="btn" type="button" id="acAdd">＋ Dodaj konto</button></div>
+<div id="ul"></div>
+<dialog class="acEditor" id="acEditor" aria-labelledby="acTitle">
+<form id="acForm"><h2 id="acTitle"></h2><p id="acLogin"></p>
+<label>Nazwa właściciela<input name="alias" maxlength="64" autocomplete="off"></label>
+<p>Puste pole oznacza, że zamiast nazwy pojawi się login.</p>
+<details id="acAccess"><summary>Dane logowania i uprawnienia</summary>
+
+<label>Login<input name="login" autocomplete="off" required></label>
+<label><span id="acPassword"></span><input name="secret" type="password" autocomplete="new-password" aria-describedby="acPassHint"></label>
+<p id="acPassHint"></p>
+<label>Rola<select name="role"><option value="supervisor">Przełożony</option><option value="viewer">Tylko podgląd</option><option value="admin">Administrator</option></select></label>
+</details><p role="alert"></p>
+<footer><button type="button" class="btn secondary" id="acCancel">Anuluj</button><button type="submit" class="btn" id="acSave">Zapisz</button></footer>
+</form></dialog></section>
 </main></div>
 <div id="modal" class="modal"><div class="dialog"><h2>Wpis ewidencji</h2><input id="eid" type="hidden"><div class="quickwork"><button type="button" class="btn" onclick="quickStartWork()"><span class="qicon play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .9 1 1.4 1.7.9l9.6-6.8c.7-.5.7-1.5 0-2L9.7 4.1C9 3.6 8 4.1 8 5.2Z"/></svg></span><span>START PRACY</span></button><button type="button" class="btn secondary" onclick="quickEndWork()"><span class="qicon stop" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.8"/></svg></span><span>KONIEC PRACY</span></button></div><div class="centralpausebox">
   <div class="centralpausehead">
@@ -2045,7 +2082,7 @@ function syncSettingsMenu(){
 async function api(path,opt){opt=opt||{};var h={'Content-Type':'application/json','X-ClimaGold-Hall':HALL},t=sessionStorage.getItem(TOKEN_KEY);if(t)h['X-CG-Session']=t;var r;try{r=await fetch('https://skcurwlwfoaehmsmzkhq.supabase.co/functions/v1/climagold'+'?api='+encodeURIComponent(path),{method:opt.method||'GET',headers:h,body:opt.body||undefined,cache:'no-store'})}catch(e){$('onlineState').textContent='OFFLINE';throw Error('Brak połączenia z bazą online')}var x={};try{x=await r.json()}catch(e){}if(!r.ok){if(r.status===401&&path!='/api/login')sessionStorage.removeItem(TOKEN_KEY);var err=Error(x.error||('Błąd '+r.status));err.code=x.code;err.conflicts=x.conflicts;throw err}if(path==='/api/login'&&x.token)sessionStorage.setItem(TOKEN_KEY,x.token);$('onlineState').textContent='ONLINE';$('onlineTime').textContent='ostatnia synchronizacja: '+new Date().toLocaleTimeString('pl-PL',{hour12:false});return x}
 api=createClimaGoldSync(api,function(){return HALL+':'+(sessionStorage.getItem(TOKEN_KEY)||'')});
 async function doLogin(){try{$('le').textContent='';await api('/api/login',{method:'POST',body:JSON.stringify({username:$('lu').value,password:$('lp').value})});await boot()}catch(e){$('le').textContent=e.message}}
-async function boot(){var m=await api('/api/me');if(!m.user)return;ME=m.user;D=await api('/api/data');$('login').style.display='none';$('app').style.display='block';$('who').textContent=ME.username+' · '+roleName(ME.role);if(ME.role==='viewer')$('addbtn').style.display='none';if(ME.role!=='admin'){if(ME.role!=='supervisor')document.querySelector('[data-v=settings]').style.display='none';document.querySelector('[data-v=users]').style.display='none';$('restoreBtn').style.display='none'}renderAll();setupExtraPermissions()}
+async function boot(){var m=await api('/api/me');if(!m.user)return;ME=m.user;D=await api('/api/data');$('login').style.display='none';$('app').style.display='block';$('who').textContent=(ME.display_name||ME.username)+' · '+roleName(ME.role);if(ME.role==='viewer')$('addbtn').style.display='none';if(ME.role!=='admin'){if(ME.role!=='supervisor')document.querySelector('[data-v=settings]').style.display='none';document.querySelector('[data-v=users]').style.display='none';$('restoreBtn').style.display='none'}renderAll();setupExtraPermissions()}
 function logout(){sessionStorage.removeItem(TOKEN_KEY);location.reload()}
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&getComputedStyle($('login')).display!=='none'&&(document.activeElement.tagName==='INPUT')){e.preventDefault();doLogin()}});
 document.querySelectorAll('.nav button').forEach(function(b){b.onclick=function(){document.querySelectorAll('.nav button').forEach(function(x){x.classList.remove('active')});b.classList.add('active');document.querySelectorAll('.view').forEach(function(x){x.classList.remove('active')});$(b.dataset.v).classList.add('active');$('title').textContent=b.textContent}});
@@ -3613,10 +3650,87 @@ function moveSetting(k,i,dir){
 }
 async function saveSettings(){if(!validateSystemBreaks())return;syncSettingInputs();D.settings.break_groups=hasBreakGroups()?['A','B']:['A'];if(!hasBreakGroups())D.settings.employee_break_groups={};else{var eg={};(D.settings.employees||[]).forEach(function(n){n=String(n||'').trim();if(n)eg[n]=(D.settings.employee_break_groups||{})[n]==='B'?'B':'A'});D.settings.employee_break_groups=eg}D.settings.employees=(D.settings.employees||[]).map(function(x){return String(x).trim()}).filter(Boolean);D.settings.systems=(D.settings.systems||[]).map(function(x){return String(x).trim()}).filter(Boolean);var types=(D.settings.types||[]).filter(function(x){return String(x).indexOf(SECTION_PREFIX)!==0}).map(function(x){return String(x).trim()}).filter(Boolean);if(isMontazHall()&&!types.some(isSplitDeviceType))types.push('Centrala dzielona');var sections=isMontazHall()?parseSectionsText($('sectionsText').value):storedSections();if(isMontazHall()&&!sections.length)sections=['S1','S2','S3','S4','S5','S6','S7','S8'];D.settings.types=types.concat(sections.map(function(x){return SECTION_PREFIX+x}));D.settings.holidays=[];D.settings.additional_employees=extraWorkers().slice();await api('/api/settings',{method:'POST',body:JSON.stringify(D.settings)});D=await api('/api/data');renderAll();alert('Zapisano')}
 function roleName(r){return r==='admin'?'Administrator':r==='supervisor'?'Przełożony':'Tylko podgląd'}
-function renderUsers(){$('ul').innerHTML=(D.users||[]).map(function(u){return'<div class="rank" style="display:flex;justify-content:space-between;gap:8px"><div><b>'+esc(u.username)+'</b> · '+roleName(u.role)+(u.is_main?' <span class="tag">konto główne</span>':'')+'</div><div><button class="btn secondary" onclick="editUser('+u.id+')">Edytuj</button> '+(u.is_main?'':'<button class="btn danger" onclick="deleteUser('+u.id+')">Usuń</button>')+'</div></div>'}).join('')}
-async function addUser(){if(!$('nu').value.trim()||!$('np').value){alert('Podaj login i hasło');return}await api('/api/user',{method:'POST',body:JSON.stringify({username:$('nu').value.trim(),password:$('np').value,role:$('nr').value})});D=await api('/api/data');$('nu').value=$('np').value='';renderUsers()}
-async function deleteUser(id){if(!confirm('Usunąć użytkownika?'))return;await api('/api/user/'+id,{method:'DELETE'});D=await api('/api/data');renderUsers()}
-async function editUser(id){var u=(D.users||[]).find(function(x){return+x.id===+id});if(!u)return;var username=prompt('Login:',u.username);if(username===null)return;var password=prompt('Nowe hasło (puste = bez zmiany):','');if(password===null)return;var role=prompt('Rola: admin / supervisor / viewer',u.role);if(role===null)return;var b={username:username.trim(),role:role};if(password)b.password=password;await api('/api/user/'+id,{method:'PATCH',body:JSON.stringify(b)});D=await api('/api/data');renderUsers()}
+function acAlias(u){return u?.display_name||''}
+function acMine(u){return ME.id!=null&&u.id!=null?String(u.id)===String(ME.id):u.username===ME.username}
+function renderUsers(){
+ if(!ME)return;
+ const list=(D.users||[]).slice(),me=list.find(acMine)||ME;
+ $('who').textContent=(acAlias(me)||me.username)+' · '+roleName(ME.role);
+ $('ul').replaceChildren();
+ if(ME.role!=='admin')return;
+ if(!list.some(acMine))list.unshift(me);
+ list.sort((a,b)=>Number(acMine(b))-Number(acMine(a)));
+ for(const u of list){
+  const mine=acMine(u),name=acAlias(u)||u.username;
+  const initials=name.trim().split(/\s+/).slice(0,2).map(s=>s.charAt(0)).join('').toUpperCase();
+  const card=document.createElement('article');
+  card.className='acRow'+(mine?' mine':'');
+  card.innerHTML='<div class="acAvatar" aria-hidden="true">'+esc(initials)+'</div><div class="acInfo"><b>'+esc(name)+'</b><small>Login: '+esc(u.username)+'</small></div>'+(mine?'<strong style="color:var(--cg-on);font-size:12px">Twoje konto</strong>':'')+'<div class="acBtns"><span>'+roleName(u.role)+(u.is_main?' · główne':'')+'</span><button class="btn secondary">Edytuj</button></div>';
+  card.querySelector('button').onclick=()=>acOpen(u);
+  if(!mine&&!u.is_main&&u.id!=null){
+    const del=document.createElement('button');del.className='btn danger';del.textContent='Usuń';
+    del.onclick=async()=>{
+      if(!confirm('Usunąć konto „'+u.username+'”?'))return;
+      del.disabled=true;
+      try{await api('/api/user/'+u.id,{method:'DELETE'});D=await api('/api/data');renderUsers()}
+      catch(e){alert(e.message)}finally{del.disabled=false}
+    };
+    card.querySelector('.acBtns').append(del);
+  }
+  $('ul').append(card);
+ }
+}
+function acOpen(u){
+ if(!ME||ME.role!=='admin')return;
+ const dialog=$('acEditor'),form=$('acForm'),fields=form.elements,err=form.querySelector('[role=alert]'),save=$('acSave');
+ const access=$('acAccess');
+ form.reset();err.textContent='';
+ $('acTitle').textContent=u?'Edytuj konto':'Dodaj konto';
+ $('acLogin').textContent=u?'Login: '+u.username:'Podaj login i wybierz rolę konta.';
+ $('acPassword').textContent=u?'Nowe hasło (opcjonalnie)':'Hasło';
+ fields.alias.value=u?acAlias(u):'';
+ fields.login.value=u?u.username:'';
+ $('acPassHint').textContent=u?'Zostaw puste, aby zachować obecne hasło. Po zapisaniu i potwierdzeniu nowe hasło zastąpi stare.':'Hasło do logowania na nowe konto.';
+ fields.secret.required=!u;
+ fields.login.disabled=fields.role.disabled=!!u?.is_main;
+ fields.role.value=u?u.role:'supervisor';
+ access.open=!u;
+ access.hidden=!!u&&u.id==null;
+ save.textContent=u?'Zapisz':'Dodaj konto';
+ form.onsubmit=async ev=>{
+   ev.preventDefault();
+   if(save.disabled)return;
+   const alias=fields.alias.value.trim(),username=fields.login.value.trim(),role=fields.role.value;
+   const shared=!u||(!access.hidden&&access.open&&(username!==u.username||role!==u.role||fields.secret.value));
+   if(shared&&!username){err.textContent='Podaj login.';return}
+   if(shared&&!confirm(u?(fields.secret.value?'Zastąpić obecne hasło i zapisać zmiany konta?':'Zmienić login lub rolę?'):'Utworzyć konto?'))return;
+   save.disabled=true;
+   let committed=false;
+   try{
+     let account=u;
+     if(shared||alias!==acAlias(u)){
+       const body=shared?{username,role}:{};
+       if(!u||alias!==acAlias(u))body.display_name=alias;
+       if(shared&&fields.secret.value)body.password=fields.secret.value;
+       await api(u?'/api/user/'+u.id:'/api/user',{method:u?'PATCH':'POST',body:JSON.stringify(body)});
+       committed=true;
+       D=await api('/api/data');
+       account=(D.users||[]).find(x=>u?String(x.id)===String(u.id):x.username.toLowerCase()===username.toLowerCase());
+       if(!account)throw Error('Odśwież listę kont.');
+       if(u&&acMine(u)){ME.username=account.username;ME.display_name=account.display_name;}
+     }
+     dialog.close();renderUsers();
+   }catch(e){
+     if(committed){dialog.close();renderUsers();alert('Konto zapisano. Sprawdź nazwę po odświeżeniu listy.')}
+     else err.textContent=e.message;
+   }finally{save.disabled=false}
+ };
+ dialog.showModal();fields.alias.focus();
+}
+$('acAdd').onclick=()=>acOpen(null);
+$('acCancel').onclick=()=>$('acEditor').close();
+$('acEditor').onclose=()=>$('acForm').reset();
+$('acEditor').oncancel=e=>{if($('acSave').disabled)e.preventDefault()};
 function exportBackup(){var clean=JSON.parse(JSON.stringify(D));delete clean._online;var p={app:'Clima Gold Ewidencja',hall:HALL,version:3,storage:'online',created_at:new Date().toISOString(),data:clean},b=new Blob([JSON.stringify(p,null,2)],{type:'application/json'});downloadBlob(b,'ClimaGold_'+HALL+'_backup_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json')}
 function importBackup(){var i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=async function(){try{var f=i.files[0],p=JSON.parse(await f.text());if(!p||p.app!=='Clima Gold Ewidencja'||p.hall!==HALL||!p.data)throw Error('Nieprawidłowa kopia '+HALL);if(!confirm('Przywrócić kopię do bazy online?'))return;await api('/api/restore',{method:'POST',body:JSON.stringify({data:p.data})});D=await api('/api/data');renderAll();alert('Kopia przywrócona')}catch(e){alert(e.message)}};i.click()}
 var refreshing=false;async function refreshData(force){
