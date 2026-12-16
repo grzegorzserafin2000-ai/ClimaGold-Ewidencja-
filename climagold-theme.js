@@ -284,3 +284,94 @@ function cgMakeCalendar(id,daily){
    buttons[buttons.indexOf(e.target)+delta]?.focus();
  };
 }
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const side=document.querySelector('#app .side'), nav=side?.querySelector('.nav');
+  if(!nav)return;
+  const mobile=matchMedia('(max-width: 1024px)');
+  const menu=document.createElement('div'), more=document.createElement('button');
+  menu.id='cgPhoneMenu';
+  menu.popover='auto';
+  menu.setAttribute('aria-label','Więcej opcji');
+  more.type='button';
+  more.id='cgMore';
+  more.popoverTargetElement=menu;
+  more.innerHTML='<span aria-hidden="true">•••</span><span>Więcej</span>';
+  const links=document.createElement('div');
+  menu.append(links);
+  const items=[side.querySelector('.online'),document.querySelector('.top .cg-theme-switch')].filter(Boolean).map(el=>{
+    const marker=document.createComment('desktop');
+    el.before(marker);
+    return {el,marker};
+  });
+  const primary=['dashboard','workplan','entries','stats'];
+  const extras=[...nav.querySelectorAll('button[data-v]')].filter(btn=>!primary.includes(btn.dataset.v));
+  menu.addEventListener('beforetoggle',e=>{
+    if(e.newState!=='open')return;
+    links.replaceChildren();
+    extras.forEach(btn=>{
+      if(btn.hidden||btn.style.display==='none')return;
+      const link=document.createElement('button');
+      link.type='button';
+      link.innerHTML=btn.innerHTML;
+      link.onclick=()=>{menu.hidePopover();btn.click()};
+      links.append(link);
+    });
+  });
+  nav.addEventListener('click',e=>{
+    const btn=e.target.closest('[data-v]');
+    if(!mobile.matches||!btn)return;
+    more.classList.toggle('active',extras.includes(btn));
+    window.scrollTo(0,0);
+  });
+  function layout(){
+    if(mobile.matches){
+      side.append(menu);
+      nav.append(more);
+      items.forEach(({el})=>menu.append(el));
+    }else{
+      items.forEach(({el,marker})=>marker.after(el));
+      menu.remove();more.remove();
+    }
+  }
+  mobile.addEventListener('change',layout);
+  layout();
+  const toolbar=document.querySelector('#entries .entry-toolbar');
+  if(toolbar){
+    const toggle=document.createElement('button');
+    toggle.type='button';
+    toggle.id='cgFilters';
+    toggle.className='btn secondary';
+    toggle.setAttribute('aria-expanded','false');
+    function update(){
+      const expanded=toolbar.classList.contains('expanded');
+      const active=toolbar.querySelector('.entryfilter.active:not(#entryAllBtn)')||
+        Array.from(toolbar.querySelectorAll('.entryselect')).some(x=>x.selectedIndex>0);
+      toggle.textContent=expanded?'Zwiń opcje ▴':active?'Filtry aktywne ▾':'Filtry i opcje ▾';
+      toggle.setAttribute('aria-expanded',String(expanded));
+    }
+    toggle.onclick=()=>{toolbar.classList.toggle('expanded');update()};
+    toolbar.querySelector('#addbtn').after(toggle);
+    toolbar.addEventListener('change',update);
+    new MutationObserver(update).observe(toolbar,{subtree:true,attributes:true,attributeFilter:['class']});
+    update();
+  }
+  const stats=document.querySelector('#stats');
+  if(stats){
+    function labelRows(){
+      if(!mobile.matches)return;
+      stats.querySelectorAll('.tablewrap table').forEach(t=>{
+        if(!t.tHead||t.tHead.rows.length!==1)return;
+        const headers=Array.from(t.tHead.rows[0].cells,h=>h.textContent.trim());
+        t.classList.add('cgStack');
+        for(const body of t.tBodies)for(const row of body.rows)
+          Array.from(row.cells).forEach((cell,i)=>{
+            if(cell.colSpan===1&&headers[i])cell.dataset.caption=headers[i];
+          });
+      });
+    }
+    mobile.addEventListener("change",labelRows);
+    new MutationObserver(labelRows).observe(stats,{subtree:true,childList:true});
+    labelRows();
+  }
+});
