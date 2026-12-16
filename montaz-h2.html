@@ -2111,8 +2111,24 @@ function employeeParticipation(e,name,i){
   var a=Array.isArray(e.employee_systems)?e.employee_systems:[],r=a.find(function(x,j){return(x.employee&&x.employee===name)||(!x.employee&&j===i)})||{};
   return{from_date:r.work_from_date||'',from_time:r.work_from_time||'',to_date:r.work_to_date||'',to_time:r.work_to_time||''}
 }
+// W statystykach liczy się faktyczny zakres udziału, nie sposób zamknięcia wpisu.
+function statsParticipation(e,name,i){
+  const p=employeeParticipation(e,name,i);
+  function stamp(date,time){
+    if(!date||!time)return '';
+    const parts=time.split(':');
+    return date+'T'+parts[0].padStart(2,'0')+':'+parts[1];
+  }
+  const start=stamp(e.start_date,e.start_time),end=stamp(e.end_date,e.end_time);
+  const from=stamp(p.from_date,p.from_time),to=stamp(p.to_date,p.to_time);
+  p.joined=!!from&&(!start||from>start);
+  p.left=!!to&&(!end||to<end);
+  p.returned=employeePauseList(e,name,i).some(z=>z.kind==='return');
+  p.full=!p.joined&&!p.left&&!p.returned;
+  return p;
+}
 function participationStatus(e,name,i){
-  var p=employeeParticipation(e,name,i),a=[],joined=!!(p.from_date&&p.from_time),left=!!(p.to_date&&p.to_time);
+  var p=statsParticipation(e,name,i),a=[],joined=p.joined,left=p.left;
   if(joined)a.push('Dołączył '+p.from_date+' '+p.from_time);
   if(left)a.push('Zakończył '+p.to_date+' '+p.to_time);
   return a.length?a.join(' / '):'Cała praca'
@@ -3099,8 +3115,8 @@ function attachWeightedStats(rows,entries){
     if(!people.length)return;
     var weight=1/people.length;
     people.forEach(function(person){
-      var x=map[person.name],p=employeeParticipation(e,person.name,person.index);
-      if(!x||workerIsExtraInEntry(e,person.name)||(p.from_date&&p.from_time)||(p.to_date&&p.to_time))return;
+      var x=map[person.name],p=statsParticipation(e,person.name,person.index);
+      if(!x||workerIsExtraInEntry(e,person.name)||!p.full)return;
       x.weightedMinutes+=person.minutes*weight;x.weightSum+=weight;
       var y=x.byType&&x.byType[e.device_type||'Bez typu'];
       if(y){y.weightedMinutes+=person.minutes*weight;y.weightSum+=weight}
@@ -3271,8 +3287,8 @@ function openEmployeeReport(){
 }
 function employeeReportHTML(entries,name,period,device,names=[name],showNotes=true){
   function rowsOf(name){return entries.filter(e=>e.employees.includes(name)&&!workerIsExtraInEntry(e,name)).map(e=>{
-    const i=e.employees.indexOf(name),p=employeeParticipation(e,name,i);
-    const partial=(p.from_date&&p.from_time)||(p.to_date&&p.to_time);
+    const i=e.employees.indexOf(name),p=statsParticipation(e,name,i);
+    const partial=!p.full;
     return {e,kind:partial?2:e.employees.filter(Boolean).length>1?1:0,mins:effectiveMins(e,name,i)};
   });
   }
@@ -3366,7 +3382,7 @@ function statsData(){
   arr.forEach(function(e){
     (e.employees||[]).forEach(function(name,i){
       if(!name||emp&&name!==emp)return;
-      var c=effectiveMins(e,name,i),p=employeeParticipation(e,name,i),joined=!!(p.from_date&&p.from_time),left=!!(p.to_date&&p.to_time),full=!joined&&!left;
+      var c=effectiveMins(e,name,i),p=statsParticipation(e,name,i),joined=p.joined||p.returned,left=p.left||p.returned,full=p.full;
       total+=c;
       if(workerIsExtraInEntry(e,name))return;
       if(!map[name])map[name]={count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0,joined:0,left:0};
@@ -3446,7 +3462,7 @@ function exportFullStatsData(){
   var m=$('month').value,t=$('statType').value,emp=$('statEmployee')?$('statEmployee').value:'',arr=D.entries.filter(function(e){return e.end_date&&(!m||(e.start_date<=m+'-31'&&e.end_date>=m+'-01'))&&(!t||e.device_type===t)&&(!emp||(e.employees||[]).indexOf(emp)>=0)}),types=visibleDeviceTypes().slice(),names=emp?[emp]:(D.settings.employees||[]).slice(),map={},details=[];
   arr.forEach(function(e){if(e.device_type&&types.indexOf(e.device_type)<0)types.push(e.device_type);(e.employees||[]).forEach(function(n){if(n&&!workerIsExtraInEntry(e,n)&&(!emp||n===emp)&&names.indexOf(n)<0)names.push(n)})});
   names.forEach(function(n){map[n]={name:n,count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0,joined:0,left:0,byType:{}}});
-  arr.forEach(function(e){var typ=e.device_type||'Bez typu';if(types.indexOf(typ)<0)types.push(typ);(e.employees||[]).forEach(function(name,i){if(!name||emp&&name!==emp)return;if(workerIsExtraInEntry(e,name)){var extraC=effectiveMins(e,name,i);details.push({start:e.start_date||'',end:e.end_date||'',number:e.number||'',type:typ,section:sectionFromNotes(e.notes||''),employee:name+' (DODATKOWY)',system:'—',from:'Pomoc dodatkowa',to:'Pomoc dodatkowa',status:'Pracownik dodatkowy',classification:'Bez rankingu',minutes:extraC,correction:((e.corrections||[])[i]||0),notes:notesWithoutSection(e.notes||'')});return;}if(!map[name])map[name]={name:name,count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0,joined:0,left:0,byType:{}};var corr=((e.corrections||[])[i]||0),c=effectiveMins(e,name,i),x=map[name],p=employeeParticipation(e,name,i),joined=!!(p.from_date&&p.from_time),left=!!(p.to_date&&p.to_time),full=!joined&&!left;x.count++;x.minutes+=c;if(full){x.full++;x.fullMinutes+=c;x.rankMinutes+=c}else{x.partial++;x.partialMinutes+=c}if(joined)x.joined++;if(left)x.left++;if(!x.byType[typ])x.byType[typ]={count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0};var y=x.byType[typ];y.count++;y.minutes+=c;if(full){y.full++;y.fullMinutes+=c;y.rankMinutes+=c}else{y.partial++;y.partialMinutes+=c}var systems=[],days=employeeDays(e,name,i);days.forEach(function(d){if(d.system&&d.system!=='Wolne / brak pracy'&&systems.indexOf(d.system)<0)systems.push(d.system)});details.push({start:e.start_date||'',end:e.end_date||'',number:e.number||'',type:typ,section:sectionFromNotes(e.notes||''),employee:name,system:systems.join(', ')||'—',from:(p.from_date&&p.from_time)?p.from_date+' '+p.from_time:'Początek pracy',to:(p.to_date&&p.to_time)?p.to_date+' '+p.to_time:'Koniec pracy',status:participationStatus(e,name,i),classification:full?'Pełna praca':'Udział',minutes:c,correction:corr,notes:notesWithoutSection(e.notes||'')})})});
+  arr.forEach(function(e){var typ=e.device_type||'Bez typu';if(types.indexOf(typ)<0)types.push(typ);(e.employees||[]).forEach(function(name,i){if(!name||emp&&name!==emp)return;if(workerIsExtraInEntry(e,name)){var extraC=effectiveMins(e,name,i);details.push({start:e.start_date||'',end:e.end_date||'',number:e.number||'',type:typ,section:sectionFromNotes(e.notes||''),employee:name+' (DODATKOWY)',system:'—',from:'Pomoc dodatkowa',to:'Pomoc dodatkowa',status:'Pracownik dodatkowy',classification:'Bez rankingu',minutes:extraC,correction:((e.corrections||[])[i]||0),notes:notesWithoutSection(e.notes||'')});return;}if(!map[name])map[name]={name:name,count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0,joined:0,left:0,byType:{}};var corr=((e.corrections||[])[i]||0),c=effectiveMins(e,name,i),x=map[name],p=statsParticipation(e,name,i),joined=p.joined||p.returned,left=p.left||p.returned,full=p.full;x.count++;x.minutes+=c;if(full){x.full++;x.fullMinutes+=c;x.rankMinutes+=c}else{x.partial++;x.partialMinutes+=c}if(joined)x.joined++;if(left)x.left++;if(!x.byType[typ])x.byType[typ]={count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0};var y=x.byType[typ];y.count++;y.minutes+=c;if(full){y.full++;y.fullMinutes+=c;y.rankMinutes+=c}else{y.partial++;y.partialMinutes+=c}var systems=[],days=employeeDays(e,name,i);days.forEach(function(d){if(d.system&&d.system!=='Wolne / brak pracy'&&systems.indexOf(d.system)<0)systems.push(d.system)});details.push({start:e.start_date||'',end:e.end_date||'',number:e.number||'',type:typ,section:sectionFromNotes(e.notes||''),employee:name,system:systems.join(', ')||'—',from:(p.from_date&&p.from_time)?p.from_date+' '+p.from_time:'Początek pracy',to:(p.to_date&&p.to_time)?p.to_date+' '+p.to_time:'Koniec pracy',status:participationStatus(e,name,i),classification:full?'Pełna praca':'Udział',minutes:c,correction:corr,notes:notesWithoutSection(e.notes||'')})})});
   var rows=names.map(function(n){var x=map[n]||{name:n,count:0,minutes:0,full:0,fullMinutes:0,rankMinutes:0,partial:0,partialMinutes:0,joined:0,left:0,byType:{}};x.avgFull=x.full?(x.fullMinutes||0)/x.full:0;return x});attachWeightedStats(rows,arr);rows=rankFullRows(rows);return{month:m,type:t,entries:arr,types:types,rows:rows,details:details}
 }
 function exportStatsCSV(){
