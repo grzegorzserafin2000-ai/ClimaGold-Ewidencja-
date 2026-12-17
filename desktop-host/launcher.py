@@ -1,5 +1,5 @@
 """Portable Windows host. App release assets live beside the EXE, not inside it."""
-import os, sys, json, shutil, hashlib, re, tempfile, pathlib, traceback
+import os, sys, json, shutil, hashlib, re, tempfile, pathlib, traceback, ctypes
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 import webview
@@ -31,7 +31,7 @@ def get_release(root):
         if p.is_absolute() or any(x in (".","..") for x in p.parts) or "\\" in name or ":" in name or str(p)!=name or not re.fullmatch(r"[0-9a-f]{64}",digest):
             raise ValueError("Nieprawidłowy manifest.")
     key=hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()[:16]
-    base=Path(os.environ["LOCALAPPDATA"])/"ClimaGold-TEST"/key
+    base=Path(os.environ["LOCALAPPDATA"])/"ClimaGold-Ewidencja"/key
     cache=base/"wersje"
     cache.mkdir(parents=True,exist_ok=True)
     identity=hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest()[:12]
@@ -55,20 +55,23 @@ def main():
     if "--self-test" in sys.argv:
         return
     root=Path(sys.executable if getattr(sys,"frozen",False) else __file__).resolve().parent
+    if os.name=="nt":
+        try:ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ClimaGold.Ewidencja.Desktop")
+        except Exception:pass
     ui=tk.Tk(); ui.withdraw()
     try:
-        if not (root/"TEST_TYLKO.txt").is_file(): raise RuntimeError("Brak znacznika wersji testowej. Rozpakuj całą paczkę.")
+        if not (root/"CLIMAGOLD.txt").is_file(): raise RuntimeError("Nie znaleziono plików aplikacji. Rozpakuj całą paczkę i uruchom ClimaGold.exe w jej folderze.")
         release,base,version=get_release(root)
         sys.path.insert(0,str(release))
         import desktop_app
         desktop_app.start(root,base,version,ui)
     except Exception as e:
         try:
-            logs=Path(os.environ.get("LOCALAPPDATA",tempfile.gettempdir()))/"ClimaGold-TEST"
+            logs=Path(os.environ.get("LOCALAPPDATA",tempfile.gettempdir()))/"ClimaGold-Ewidencja"
             logs.mkdir(exist_ok=True)
             with (logs/"blad.txt").open("a",encoding="utf-8") as f: f.write(traceback.format_exc()+"\n")
         except Exception: pass
-        try: messagebox.showerror("Clima Gold TEST",str(e),parent=ui)
+        try: messagebox.showerror("Clima Gold — Ewidencja",str(e),parent=ui)
         except Exception: pass
     finally:
         try: ui.destroy()
