@@ -375,3 +375,30 @@ document.addEventListener('DOMContentLoaded',()=>{
     labelRows();
   }
 });
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const rows=document.querySelector('#entries #et');
+  if(!rows)return;
+  rows.style.touchAction='manipulation';
+  function editButton(event){
+    if(event.target.closest('button,a,input,select,textarea,.actioncol') ||
+       document.querySelector('#modal.open'))return null;
+    return event.target.closest('tr')?.querySelector('.actioncol button[title="Edytuj"]:enabled');
+  }
+  rows.addEventListener('dblclick',event=>{
+    if(event.button===0)editButton(event)?.click();
+  });
+  // Touch clicks are cancelled by scrolling; require two nearby taps on the same entry.
+  let previous=null;
+  rows.addEventListener('click',event=>{
+    const last=previous;
+    previous=null;
+    if(event.pointerType!=='touch' && !event.sourceCapabilities?.firesTouchEvents)return;
+    const button=editButton(event);
+    if(!button)return;
+    const {clientX:x,clientY:y,timeStamp:time}=event;
+    if(last && last.button===button && time-last.time<380 && Math.hypot(x-last.x,y-last.y)<30){
+      button.click();
+    }else previous={button,x,y,time};
+  });
+});
