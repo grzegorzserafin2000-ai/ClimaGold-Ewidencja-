@@ -15,7 +15,7 @@ def verify_db(path):
     db=sqlite3.connect(path)
     try:
         if db.execute("PRAGMA quick_check").fetchall()!=[("ok",)]: raise StoreError("Uszkodzona migawka danych. Przerwano pracę.")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='hall_state'").fetchone(): raise StoreError("Nieprawidłowa baza testowa.")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='hall_state'").fetchone(): raise StoreError("Nieprawidłowa baza ewidencji.")
     finally: db.close()
 
 class SharedStore:
@@ -35,6 +35,7 @@ class SharedStore:
         self.expected_sha=None
         self.store_id=None
         self.highest_seen=0
+        self.backup_ok=None
         self.head=self.shared/"aktualna_migawka.json"
         self.identity=self.shared/"identyfikator.txt"
 
@@ -126,7 +127,7 @@ class SharedStore:
         return rev,path
 
     def pull(self,rev,path):
-        if not path: raise StoreError("Brak danych testowych. Nie utworzono pustej bazy w zastępstwie.")
+        if not path: raise StoreError("Brak danych ewidencji. Nie utworzono pustej bazy w zastępstwie.")
         if self.rev==rev and self.expected_sha and self.cached_sha==self.expected_sha and self.local.is_file() and digest(self.local)==self.cached_sha: return
         tmp=self.local.with_suffix(".incoming")
         try:
@@ -171,21 +172,33 @@ class SharedStore:
         finally:
             try: tmp.unlink(missing_ok=True)
             except OSError: pass
-        # Keep all immutable generations for the pilot. A daily copy is supplementary.
+        # Maintain the latest copy for each day, plus recent immutable generations.
+        # Rotate only after confirming that the separate daily backup is complete.
         daily=self.backups/(datetime.date.today().isoformat()+".db")
-        if not daily.exists():
-            stage=self.backups/("."+uuid.uuid4().hex+".part")
-            try:
-                with open(dest,"rb") as s,open(stage,"xb") as t:
-                    shutil.copyfileobj(s,t); t.flush(); os.fsync(t.fileno())
-                if os.name=="nt": os.rename(stage,daily)
-                else: os.link(stage,daily)
-            except OSError:
-                # The confirmed generation itself remains a recoverable backup.
-                pass
-            finally:
-                try: stage.unlink(missing_ok=True)
-                except OSError: pass
+        stage=self.backups/("."+uuid.uuid4().hex+".part")
+        try:
+            with open(dest,"rb") as source,open(stage,"xb") as target:
+                shutil.copyfileobj(source,target);target.flush();os.fsync(target.fileno())
+            if digest(stage)!=self.cached_sha:raise StoreError("Niezgodna kopia dzienna.")
+            os.replace(stage,daily)
+            if digest(daily)!=self.cached_sha:raise StoreError("Nie potwierdzono kopii dziennej.")
+            self.backup_ok=True
+            older=sorted((p for p in self.snapshots.iterdir() if re.fullmatch(r"[0-9]{16}\.db",p.name)),key=lambda p:p.name)
+            for p in older[:-80]:
+                if p!=dest:
+                    try:p.unlink()
+                    except OSError:pass
+            limit=datetime.date.today()-datetime.timedelta(days=90)
+            for p in self.backups.iterdir():
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.db",p.name):
+                    try:
+                        if datetime.date.fromisoformat(p.stem)<limit:p.unlink()
+                    except (ValueError,OSError):pass
+        except (OSError,StoreError):
+            self.backup_ok=False # Immutable confirmed generation is still preserved.
+        finally:
+            try:stage.unlink(missing_ok=True)
+            except OSError:pass
         return new
 
     def initialize(self, make_db):
@@ -196,13 +209,13 @@ class SharedStore:
             marker=self.shared/"utworzono.txt"
             if path:
                 self.pull(rev,path)
-                if not marker.exists(): marker.write_text("TEST",encoding="utf-8")
+                if not marker.exists(): marker.write_text("CLIMAGOLD",encoding="utf-8")
                 return False
             if marker.exists(): raise StoreError("Brak migawek istniejącej bazy. Nie wolno rozpocząć od zera.")
             self.local.unlink(missing_ok=True)
             make_db()
             self.publish(0,lock)
-            marker.write_text("TEST",encoding="utf-8")
+            marker.write_text("CLIMAGOLD",encoding="utf-8")
             return True
 
     def call(self, operation):
