@@ -1,0 +1,28 @@
+name: Build test Windows host
+on:
+  push:
+    branches: [desktop-exe-test-20261217]
+    paths: ['desktop-host/**', '.github/workflows/desktop-test-build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build Windows launcher
+        shell: cmd
+        run: desktop-host\build.cmd
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath desktop-host/dist/ClimaGold.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Launcher exit $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClimaGold-Windows-TEST
+          path: desktop-host/dist/ClimaGold.exe
+          if-no-files-found: error
