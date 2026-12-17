@@ -1,7 +1,7 @@
 """Portable Windows host. App release assets live beside the EXE, not inside it."""
 import os, sys, json, shutil, hashlib, re, tempfile, pathlib, traceback, ctypes
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, filedialog
 import webview
 # Include the stdlib modules consumed by the externally versioned app.
 import sqlite3, http.server, urllib.parse, configparser, datetime, secrets, hmac
@@ -15,7 +15,10 @@ def sha(path):
 
 def verified(folder, files):
     try:
-        return all((folder / p).is_file() and sha(folder / p) == digest for p,digest in files.items())
+        if not folder.is_dir():return False
+        actual={p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+        if actual!=set(files):return False
+        return all(not (folder / p).is_symlink() and (folder / p).is_file() and sha(folder / p) == digest for p,digest in files.items())
     except OSError:
         return False
 
@@ -62,6 +65,7 @@ def main():
     try:
         if not (root/"CLIMAGOLD.txt").is_file(): raise RuntimeError("Nie znaleziono plików aplikacji. Rozpakuj całą paczkę i uruchom ClimaGold.exe w jej folderze.")
         release,base,version=get_release(root)
+        sys.dont_write_bytecode=True
         sys.path.insert(0,str(release))
         import desktop_app
         desktop_app.start(root,base,version,ui)
