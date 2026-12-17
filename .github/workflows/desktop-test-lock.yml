@@ -1,0 +1,16 @@
+name: Test Windows snapshot locking
+on:
+  push:
+    branches: [desktop-exe-test-20261217]
+    paths: ['desktop-tests/**', '.github/workflows/desktop-test-lock.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python desktop-tests/test_store.py
