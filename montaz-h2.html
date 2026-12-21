@@ -2453,10 +2453,13 @@ function renderDashboardTest(){
   var entries=D.entries||[],today=localDate(new Date());
   var ongoing=entries.filter(function(e){return !e.end_date&&!entryIsStopped(e)});
   var doneToday=entries.filter(function(e){return e.end_date===today});
-  var workers={};
-  ongoing.forEach(function(e){
+  var workers=Object.create(null),off='Wolne / brak pracy';
+  var baseSystem=configuredSystemForDate(today),extras=extraWorkers();
+  if(!isAutoFreeDay(new Date(today+'T12:00:00')))ongoing.forEach(function(e){
     (e.employees||[]).forEach(function(n,i){
-      if(n&&employeeIsActiveNow(e,n,i)&&!openPauseForEmployee(e,n,i))workers[n]=1
+      if(!n||!employeeIsActiveNow(e,n,i)||openPauseForEmployee(e,n,i))return;
+      var system=employeeSystemException(today,n)||(extras.indexOf(n)>=0?off:baseSystem);
+      if(system!==off)workers[n]=1
     })
   });
   if($('dkOngoing'))$('dkOngoing').textContent=ongoing.length;
@@ -3757,7 +3760,7 @@ var refreshing=false;async function refreshData(force){
   }
 }
 var workPlanDayCheck=localDate(new Date());
-function checkWorkPlanDay(){if(!ME)return;var today=localDate(new Date());if(today===workPlanDayCheck)return;var previousDay=workPlanDayCheck;workPlanDayCheck=today;renderTodaySystemPicker();if(DASH_ENTRY_MODE!=='all')renderDashboardTest();var el=$('workPlanDate');if(el&&!workPlanDirty&&(el.dataset.autoToday==='1'||el.value===previousDay)){el.value=today;el.dataset.autoToday='1';renderWorkPlan(true)}}
+function checkWorkPlanDay(){if(!ME)return;var today=localDate(new Date());if(today===workPlanDayCheck)return;var previousDay=workPlanDayCheck;workPlanDayCheck=today;renderTodaySystemPicker();renderDashboardTest();var el=$('workPlanDate');if(el&&!workPlanDirty&&(el.dataset.autoToday==='1'||el.value===previousDay)){el.value=today;el.dataset.autoToday='1';renderWorkPlan(true)}}
 setInterval(function(){if(!document.hidden){checkWorkPlanDay();refreshData(false)}},30000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden){checkWorkPlanDay();refreshData(false)}});sessionStorage.removeItem(TOKEN_KEY);$('login').style.display='grid';$('app').style.display='none';
 
