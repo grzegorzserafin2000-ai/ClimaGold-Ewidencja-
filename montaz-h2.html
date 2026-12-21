@@ -2456,9 +2456,7 @@ function renderDashboardTest(){
   var workers={};
   ongoing.forEach(function(e){
     (e.employees||[]).forEach(function(n,i){
-      if(!n)return;
-      var p=employeeParticipation(e,n,i);
-      if(!(p.to_date&&p.to_time))workers[n]=1
+      if(n&&employeeIsActiveNow(e,n,i)&&!openPauseForEmployee(e,n,i))workers[n]=1
     })
   });
   if($('dkOngoing'))$('dkOngoing').textContent=ongoing.length;
