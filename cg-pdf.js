@@ -518,7 +518,9 @@ window.cgSavePDF=function(source,filename){
  }
  const cells=r=>Array.from(r.cells,c=>c.textContent);
  function table(el,widths,detail=false){
-   if(!detail){
+   if(detail)widths=[22,13,14,15,12,14,10];
+   else if(el.tHead.rows[0].cells.length===5)widths=[28,22,10,23,17];
+   else{
      const n=el.tHead.rows[0].cells.length;
      if(n!==widths.length)widths=n===2?[52,48]:n===3?[38,31,31]:[29,11,22,22,16];
    }
@@ -572,7 +574,7 @@ window.cgSavePDF=function(source,filename){
  for(const section of sections){
    name=section.querySelector('h2').textContent;
    pdf.addPage();starts.set(pdf.getNumberOfPages(),name);page('WYKAZ PRAC');
-   lines(section.querySelector('p:last-of-type').textContent,9,false,muted);y+=5;
+   if(section.querySelector('p+p'))lines(section.querySelector('p+p').textContent,9,false,muted);y+=5;
    table(section.querySelector('.list'),[36,17,17,19,11],true);
  }
  const pages=pdf.getNumberOfPages();
