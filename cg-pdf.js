@@ -518,6 +518,10 @@ window.cgSavePDF=function(source,filename){
  }
  const cells=r=>Array.from(r.cells,c=>c.textContent);
  function table(el,widths,detail=false){
+   if(!detail){
+     const n=el.tHead.rows[0].cells.length;
+     if(n!==widths.length)widths=n===2?[52,48]:n===3?[38,31,31]:[29,11,22,22,16];
+   }
    const body=[];
    for(const group of el.tBodies){
      for(const row of group.rows){

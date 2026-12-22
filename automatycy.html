@@ -3177,7 +3177,12 @@ function openEmployeeReport(){
       <label style="width:118px"><span class="rlabel">Rok</span><select name="year"><option value="">Cały okres</option></select></label>
       <div style="width:164px"><span class="rlabel">Miesiąc</span><details><summary>${calendar}<span></span>${icon('M6 9l6 6 6-6')}</summary><div class="months"></div></details></div>
       <label style="flex:1 1 175px;min-width:0"><span class="rlabel">Typ urządzenia</span><select name="device"><option value="">Wszystkie rodzaje</option></select></label>
+    </div>
+    <div class="rline" style="margin-top:10px">
+      <label style="display:inline-flex;align-items:center;gap:7px;min-height:38px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap"><input type="checkbox" name="soloWork" checked style="width:17px;height:17px;margin:0;accent-color:#f87919;cursor:pointer">Samodzielnie</label>
+      <label style="display:inline-flex;align-items:center;gap:7px;min-height:38px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap"><input type="checkbox" name="teamWork" style="width:17px;height:17px;margin:0;accent-color:#f87919;cursor:pointer">W zespole</label>
       <label style="display:inline-flex;align-items:center;gap:7px;min-height:38px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap"><input type="checkbox" name="showNotes" checked style="width:17px;height:17px;margin:0;accent-color:#f87919;cursor:pointer">Pokaż uwagi</label>
+      <span style="flex:1"></span>
       <button type="submit" disabled>${icon('M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5')}<span>Pobierz PDF</span></button>
       <button type="button" name="paper" disabled>${icon('M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1')}Drukuj</button>
     </div></form>
@@ -3253,11 +3258,13 @@ function openEmployeeReport(){
     const names=[worker.value,...peers];
     const name=worker.value,m=period.value,t=device.value;
     download.disabled=print.disabled=true;frame.hidden=true;
-    const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&regularNames(e).some(n=>names.includes(n)))
+    const solo=form.elements.soloWork.checked,team=form.elements.teamWork.checked;
+    if(!solo&&!team){status.textContent='Zaznacz „Samodzielnie” lub „W zespole”.';return}
+    const entries=closed.filter(e=>(!m||e.end_date.startsWith(m+'-'))&&(!t||e.device_type===t)&&regularNames(e).some(n=>names.includes(n)&&(reportTeamWork(e,n)?team:solo)))
       .sort((a,b)=>a.end_date.localeCompare(b.end_date)||String(a.number).localeCompare(String(b.number),'pl'));
     status.textContent=!name?'Wybierz pracownika, aby zobaczyć raport.':!entries.length?'Brak zakończonych wpisów dla tego wyboru.':'';
     if(!entries.length)return;
-    const html=employeeReportHTML(entries,name,periodTitle(),device.selectedOptions[0].text,names,form.elements.showNotes.checked);
+    const html=employeeReportHTML(entries,name,periodTitle(),device.selectedOptions[0].text,names,form.elements.showNotes.checked,solo,team);
     frame.onload=()=>{if(!frame.hidden)download.disabled=print.disabled=false};
     frame.srcdoc=html;frame.hidden=false;
   }
@@ -3271,7 +3278,7 @@ function openEmployeeReport(){
     try{
       if(!window.cgSavePDF)await new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./cg-pdf.js?v=20261215b';
+        script.src='./cg-pdf.js?v=20261222work';
         script.onload=resolve;script.onerror=reject;document.head.append(script);
       });
       if(dialog.open && doc===frame.contentDocument && !frame.hidden){
@@ -3294,12 +3301,17 @@ function openEmployeeReport(){
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();preview();
 }
-function employeeReportHTML(entries,name,period,device,names=[name],showNotes=true){
-  function rowsOf(name){return entries.filter(e=>e.employees.includes(name)&&!workerIsExtraInEntry(e,name)).map(e=>{
-    const i=e.employees.indexOf(name),p=statsParticipation(e,name,i);
-    const partial=!p.full;
-    return {e,kind:partial?2:e.employees.filter(Boolean).length>1?1:0,mins:effectiveMins(e,name,i)};
-  });
+function reportTeamWork(e,name){
+  return e.employees.filter(Boolean).length>1||!statsParticipation(e,name,e.employees.indexOf(name)).full;
+}
+function employeeReportHTML(entries,name,period,device,names=[name],showNotes=true,solo=true,team=false){
+  const kinds=[...(solo?[0]:[]),...(team?[1]:[])],labels=['Samodzielnie','W zespole'];
+  const scope=kinds.map(k=>labels[k]).join(' + ');
+  const split=(g,fn)=>kinds.map(k=>fn(g.filter(r=>r.kind===k)));
+  function rowsOf(name){
+    return entries.filter(e=>e.employees.includes(name)&&!workerIsExtraInEntry(e,name))
+      .map(e=>({e,kind:Number(reportTeamWork(e,name))})).filter(r=>kinds.includes(r.kind))
+      .map(r=>({...r,mins:effectiveMins(r.e,name,r.e.employees.indexOf(name))}));
   }
   const rows=rowsOf(name);
   const sum=g=>g.reduce((n,r)=>n+r.mins,0);
@@ -3313,18 +3325,18 @@ function employeeReportHTML(entries,name,period,device,names=[name],showNotes=tr
   const groups=[...byType].sort((a,b)=>b[1].length-a[1].length);
   const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>'<'+tag+'>'+esc(c)+'</'+tag+'>').join('')+'</tr>';
   const head=cells=>'<thead>'+tr(cells,'th')+'</thead>';
-  function summary(type,g,averages){
-    const [solo,team,part]=[0,1,2].map(k=>g.filter(r=>r.kind===k));
-    return tr(averages?[type,avg(solo.concat(team)),avg(solo),avg(team),avg(part)]:[type,g.length,solo.length,team.length,part.length,fmt(sum(g))]);
-  }
-  const full=rows.filter(r=>r.kind!==2);
+  const counts=g=>[g.length,...(solo&&team?split(g,a=>a.length):[]),g.length?fmt(sum(g)):'—'];
+  const countHeads=['Wpisy',...(solo&&team?labels:[]),'Czas'];
+  const avgHeads=kinds.map(k=>labels[k]);
+  const explanation=team?'W zespole obejmuje też udziały częściowe. Liczymy czas pracownika przy wpisie, także gdy wykonywał tylko część pracy.':'Tylko prace wykonane samodzielnie od początku do końca.';
+  const summary=(type,g,averages)=>tr([type,...(averages?split(g,avg):counts(g))]);
   const date=d=>d.split('-').reverse().join('.');
   const details=rows=>rows.map(({e,kind,mins})=>{
     const note=showNotes?notesWithoutSection(e.notes):'',section=sectionFromNotes(e.notes);
-    return '<tbody>'+tr([e.number+(section?' · '+section:''),e.device_type||'Brak typu',date(e.end_date),['Samodzielnie','W zespole','Częściowy'][kind],fmt(mins)])+
+    return '<tbody>'+tr([e.number+(section?' · '+section:''),e.device_type||'Brak typu',date(e.end_date),labels[kind],fmt(mins)])+
       (note?'<tr><td class="note" colspan="5"><b>Uwagi: </b>'+esc(note)+'</td></tr>':'')+'</tbody>';
   }).join('');
-  const subtitle=[hallName(),period,device].map(esc).join(' &nbsp; / &nbsp; ');
+  const subtitle=[hallName(),period,device,scope].map(esc).join(' &nbsp; / &nbsp; ');
   const logo='<img src="./climagold-logo.svg" alt="ClimaGold" style="display:block;width:155px;height:auto">';
   const html=`<!doctype html><html lang="pl"><meta charset="utf-8"><title>Raport ${esc(name)} – ${esc(period)}</title>
   <style>
@@ -3352,14 +3364,14 @@ function employeeReportHTML(entries,name,period,device,names=[name],showNotes=tr
   @media print{body{padding:0}section{break-before:page;margin:0}}
   </style><body><header>${logo}<span>${new Date().toLocaleDateString('pl-PL')}</span></header>
   <h1>${esc(name)}</h1><p>${subtitle}</p>
-  <main>${[['Zakończone wpisy',rows.length],['Pełny udział',full.length],['Udział częściowy',rows.length-full.length],['Czas pracownika',fmt(sum(rows))]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')}</main>
+  <main>${[['Zakończone wpisy',rows.length],['Typy urządzeń',groups.length],['Średni czas',avg(rows)],['Czas pracownika',fmt(sum(rows))]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')}</main>
   <h2>Zakres pracy według typu urządzenia</h2>
-  <table>${head(['Typ','Wpisy','Samodzielnie','W zespole','Częściowo','Czas'])}<tbody>${groups.map(([t,g])=>summary(t,g,false)).join('')}</tbody><tbody class="total">${summary('Razem',rows,false)}</tbody></table>
-  <p>Pełny udział: ${fmt(sum(full))} &nbsp; / &nbsp; Udział częściowy: ${fmt(sum(rows)-sum(full))}</p>
+  <table>${head(['Typ',...countHeads])}<tbody>${groups.map(([t,g])=>summary(t,g,false)).join('')}</tbody><tbody class="total">${summary('Razem',rows,false)}</tbody></table>
+  <p>${explanation}</p>
   <h2>Średni czas pracownika na jeden wpis</h2>
-  <table>${head(['Typ','Pełny udział','Samodzielnie','W zespole','Częściowo'])}${groups.map(([t,g])=>summary(t,g,true)).join('')}</table>
+  <table>${head(['Typ',...avgHeads])}${groups.map(([t,g])=>summary(t,g,true)).join('')}</table>
   <h2>Jak czytać zestawienie</h2>
-  <p>Pełny udział obejmuje pracę samodzielną i zespołową bez późniejszego dołączenia lub wcześniejszego zakończenia. Średnia dla udziałów częściowych obejmuje tylko czas udziału. Kreska oznacza brak wpisów.</p>
+  <p>Średnia to suma czasu pracownika podzielona przez liczbę wpisów w danej grupie. Kreska oznacza brak wpisów.</p>
   <p>Czas (godz:min) dotyczy wyłącznie tego pracownika, po odjęciu przerw i uwzględnieniu korekt. O miesiącu decyduje data zakończenia centrali. Wliczono cały czas przy zakończonych wpisach, również z wcześniejszych miesięcy.</p>
   <section><header>${logo}<span>WYKAZ PRAC</span></header><h2>${esc(name)}</h2><p>${subtitle}</p>
   ${showNotes?'<p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>':''}
@@ -3369,17 +3381,13 @@ function employeeReportHTML(entries,name,period,device,names=[name],showNotes=tr
   const types=[...new Set(entries.map(e=>e.device_type||'Brak typu'))].sort((a,b)=>a.localeCompare(b,'pl'));
   const stat=g=>g.length?avg(g)+' ('+g.length+')':'—';
   const block=(title,labels,values)=>'<h2>'+esc(title)+'</h2><table>'+head(labels)+'<tbody>'+people.map(([n,g])=>tr([n,...values(g)])).join('')+'</tbody></table>';
-  const breakdown=g=>[0,1,2].map(k=>g.filter(r=>r.kind===k));
   return html.slice(0,html.indexOf('<body>'))+`<body class="comparison">
   <header>${logo}<span>${new Date().toLocaleDateString('pl-PL')}</span></header>
   <h1>Porównanie pracowników</h1><p>${subtitle}</p>
-  ${block('Zakończone prace',['Pracownik','Wpisy','Samodzielnie','W zespole','Częściowo','Czas'],g=>[g.length,...breakdown(g).map(x=>x.length),g.length?fmt(sum(g)):'—'])}
-  <p>Czas w godz:min dotyczy każdej osoby osobno. Wspólna centrala pojawia się u każdego uczestnika. O miesiącu decyduje data zakończenia centrali.</p>
-  <p>Średnie poniżej: czas na wpis (liczba wpisów). Pełny udział obejmuje pracę samodzielną i zespołową. Częściowy udział nie wchodzi do tej średniej. Kreska oznacza brak danych.</p>
-  ${types.map(t=>block(t+' · średni czas',['Pracownik','Pełny udział','Samodzielnie','W zespole','Częściowo'],g=>{
-    const a=g.filter(r=>(r.e.device_type||'Brak typu')===t);
-    return [stat(a.filter(r=>r.kind!==2)),...breakdown(a).map(stat)];
-  })).join('')}
+  ${block('Zakończone prace',['Pracownik',...countHeads],counts)}
+  <p>${explanation}</p>
+  <p>Czas w godz:min dotyczy każdej osoby osobno. O miesiącu decyduje data zakończenia centrali. W nawiasie podano liczbę wpisów. Kreska oznacza brak danych.</p>
+  ${types.map(t=>block(t+' · średni czas',['Pracownik',...avgHeads],g=>split(g.filter(r=>(r.e.device_type||'Brak typu')===t),stat))).join('')}
   ${people.filter(([,g])=>g.length).map(([n,g])=>`<section><header>${logo}<span>WYKAZ PRAC</span></header><h2>${esc(n)}</h2><p>${subtitle}</p>
   ${showNotes?'<p>Uwagi dotyczą całego wpisu i mogą odnosić się do innych osób.</p>':''}
   <table class="list">${head(['Numer / oznaczenie','Typ','Zakończenie','Udział','Czas'])}${details(g)}</table></section>`).join('')}
